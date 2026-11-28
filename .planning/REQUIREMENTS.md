@@ -62,17 +62,17 @@ Requisitos do lançamento. Cada um mapeia para exatamente uma fase do roadmap.
 
 ### Interface (UX)
 
-- [ ] **UX-01**: Site funciona bem em celular e desktop (layout responsivo)
-- [ ] **UX-02**: Usuário alterna entre tema claro e escuro
-- [ ] **UX-03**: Qualquer pessoa acessa as páginas Sobre o clã, Regras e Política de Privacidade
+- [x] **UX-01**: Site funciona bem em celular e desktop (layout responsivo)
+- [x] **UX-02**: Usuário alterna entre tema claro e escuro
+- [x] **UX-03**: Qualquer pessoa acessa as páginas Sobre o clã, Regras e Política de Privacidade
 - [ ] **UX-04**: Link de post compartilhado no Discord/WhatsApp mostra preview (Open Graph) com título e imagem; sitemap contém só posts aprovados
 
 ### Identidade visual (VIS)
 
-- [ ] **VIS-01**: Tokens de design (cores, tipografia, espaçamento) derivados da paleta do clã, com temas claro e escuro e contraste WCAG AA
-- [ ] **VIS-02**: Logo do clã aplicada no header, favicon e imagem padrão de preview (Open Graph)
-- [ ] **VIS-03**: Kit de componentes base (Tailwind + shadcn/ui) customizado com a identidade do clã
-- [ ] **VIS-04**: Direção visual escolhida pelo autor a partir de mockups comparativos antes da implementação das telas
+- [x] **VIS-01**: Tokens de design (cores, tipografia, espaçamento) derivados da paleta do clã, com temas claro e escuro e contraste WCAG AA
+- [x] **VIS-02**: Logo do clã aplicada no header, favicon e imagem padrão de preview (Open Graph)
+- [x] **VIS-03**: Kit de componentes base (Tailwind + shadcn/ui) customizado com a identidade do clã
+- [x] **VIS-04**: Direção visual escolhida pelo autor a partir de mockups comparativos antes da implementação das telas
 
 ### Segurança (SEC)
 
@@ -162,14 +162,14 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SOC-04 | Phase 7 | Pending |
 | SOC-05 | Phase 7 | Pending |
 | SOC-06 | Phase 8 | Pending |
-| UX-01 | Phase 2 | Pending |
-| UX-02 | Phase 2 | Pending |
-| UX-03 | Phase 2 | Pending |
+| UX-01 | Phase 2 | Complete |
+| UX-02 | Phase 2 | Complete |
+| UX-03 | Phase 2 | Complete |
 | UX-04 | Phase 6 | Pending |
-| VIS-01 | Phase 2 | Pending |
-| VIS-02 | Phase 2 | Pending |
-| VIS-03 | Phase 2 | Pending |
-| VIS-04 | Phase 2 | Pending |
+| VIS-01 | Phase 2 | Complete |
+| VIS-02 | Phase 2 | Complete |
+| VIS-03 | Phase 2 | Complete |
+| VIS-04 | Phase 2 | Complete |
 | SEC-01 | Phase 3 | Pending |
 | SEC-02 | Phase 7 | Pending |
 | SEC-03 | Phase 1 | Complete |
