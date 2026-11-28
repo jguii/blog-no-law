@@ -17,8 +17,11 @@ const OG_PATH = '/opengraph-image.jpg?3f9a1c';
 const OG_ABSOLUTE = `https://blog-no-law.vercel.app${OG_PATH}`;
 
 const SECURITY_HEADERS = {
-  'content-security-policy': "default-src 'self'; frame-ancestors 'none'",
+  'content-security-policy':
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
   'x-frame-options': 'DENY',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
 };
 
 function homeHtml({ og = OG_ABSOLUTE, dark = true, slogan = SLOGAN } = {}) {
@@ -228,13 +231,65 @@ test('sem CSP (ou sem frame-ancestors none): REMOTE_WEB_FAIL csp', { timeout: 30
   );
 });
 
+test(
+  "CSP sem object-src 'none' ou com unsafe-eval: REMOTE_WEB_FAIL csp",
+  { timeout: 30000 },
+  async () => {
+    const comCsp = (csp) => ({
+      '/': {
+        status: 200,
+        type: 'text/html',
+        headers: { ...SECURITY_HEADERS, 'content-security-policy': csp },
+        body: homeHtml(),
+      },
+    });
+    await expectFail(comCsp("default-src 'self'; frame-ancestors 'none'"), 'csp');
+    await expectFail(
+      comCsp("script-src 'self' 'unsafe-eval'; object-src 'none'; frame-ancestors 'none'"),
+      'csp',
+    );
+  },
+);
+
+test(
+  'sem X-Content-Type-Options: nosniff: REMOTE_WEB_FAIL nosniff',
+  { timeout: 30000 },
+  async () => {
+    const { 'x-content-type-options': _omitido, ...semNosniff } = SECURITY_HEADERS;
+    await expectFail(
+      { '/': { status: 200, type: 'text/html', headers: semNosniff, body: homeHtml() } },
+      'nosniff',
+    );
+    await expectFail(
+      {
+        '/': {
+          status: 200,
+          type: 'text/html',
+          headers: { ...SECURITY_HEADERS, 'x-content-type-options': 'sniff' },
+          body: homeHtml(),
+        },
+      },
+      'nosniff',
+    );
+  },
+);
+
+test('sem Referrer-Policy: REMOTE_WEB_FAIL referrer', { timeout: 30000 }, async () => {
+  const { 'referrer-policy': _omitido, ...semReferrer } = SECURITY_HEADERS;
+  await expectFail(
+    { '/': { status: 200, type: 'text/html', headers: semReferrer, body: homeHtml() } },
+    'referrer',
+  );
+});
+
 test('sem X-Frame-Options: DENY: REMOTE_WEB_FAIL xframe', { timeout: 30000 }, async () => {
+  const { 'x-frame-options': _omitido, ...semXFrame } = SECURITY_HEADERS;
   await expectFail(
     {
       '/': {
         status: 200,
         type: 'text/html',
-        headers: { 'content-security-policy': SECURITY_HEADERS['content-security-policy'] },
+        headers: semXFrame,
         body: homeHtml(),
       },
     },
@@ -271,6 +326,22 @@ test('ícone ausente ou com tipo errado: REMOTE_WEB_FAIL icon', { timeout: 40000
   await expectFail({ '/favicon.ico': null }, 'icon');
   await expectFail({ '/apple-icon.png': null }, 'icon');
   await expectFail({ '/icon.svg': { status: 200, type: 'text/html', body: '<html/>' } }, 'icon');
+  // Um HTML de erro com status 200 no lugar do ícone não passa.
+  await expectFail({ '/favicon.ico': { status: 200, type: 'text/html', body: '<html/>' } }, 'icon');
+  await expectFail(
+    { '/apple-icon.png': { status: 200, type: 'text/html', body: '<html/>' } },
+    'icon',
+  );
+});
+
+test('favicon.ico aceita image/vnd.microsoft.icon', { timeout: 30000 }, async () => {
+  await withServer(
+    { '/favicon.ico': { status: 200, type: 'image/vnd.microsoft.icon', body: 'ico' } },
+    async (baseUrl) => {
+      const result = await runVerify([baseUrl]);
+      assert.equal(result.code, 0, result.stdout + result.stderr);
+    },
+  );
 });
 
 test('/kit e /status sem noindex: REMOTE_WEB_FAIL noindex:{rota}', { timeout: 40000 }, async () => {

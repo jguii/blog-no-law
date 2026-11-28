@@ -11,7 +11,7 @@
 #                     leva alguns minutos para promover o deploy)
 #   VERIFY_POLL_S     intervalo entre consultas (default 10)
 #
-# Saídas: REMOTE_WEB_OK {base_url}, ou REMOTE_WEB_FAIL {shell|csp|xframe|og_image|icon|noindex:/rota|page:/rota}
+# Saídas: REMOTE_WEB_OK {base_url}, ou REMOTE_WEB_FAIL {shell|csp|xframe|nosniff|referrer|og_image|icon|noindex:/rota|page:/rota}
 # com saída 1. Uso errado sai com 2. Só lê respostas públicas; imprime apenas rota e item, nunca corpo de
 # resposta; não recebe nem imprime segredo. Sem tracing do shell.
 set -euo pipefail
@@ -77,9 +77,14 @@ while :; do
 done
 [ "$matched" = "1" ] || fail shell
 
-# 2. Cabeçalhos de segurança da capa (T-02-04): CSP sem enquadramento por terceiros e X-Frame-Options.
+# 2. Cabeçalhos de segurança da capa (T-02-04), como a produção os serve: CSP sem enquadramento por
+# terceiros, sem plugins (`object-src 'none'`) e sem `unsafe-eval`; X-Frame-Options; nosniff; Referrer-Policy.
 grep -iE "^content-security-policy:.*frame-ancestors[[:space:]]+'none'" "$HEADERS" > /dev/null || fail csp
+grep -iE "^content-security-policy:.*object-src[[:space:]]+'none'" "$HEADERS" > /dev/null || fail csp
+if grep -iE "^content-security-policy:.*unsafe-eval" "$HEADERS" > /dev/null; then fail csp; fi
 grep -iE '^x-frame-options:[[:space:]]*deny' "$HEADERS" > /dev/null || fail xframe
+grep -iE '^x-content-type-options:[[:space:]]*nosniff' "$HEADERS" > /dev/null || fail nosniff
+grep -iE '^referrer-policy:' "$HEADERS" > /dev/null || fail referrer
 
 # 3. A imagem de preview: `og:image` absoluto (o Discord e o WhatsApp exigem URL absoluta), cujo caminho,
 # buscado no próprio host verificado, responde image/jpeg.
@@ -96,7 +101,12 @@ og_path=/${og#https://*/}
 [ "$(fetch /icon.svg)" = "200" ] || fail icon
 [ "$(content_type)" = "image/svg+xml" ] || fail icon
 [ "$(fetch /favicon.ico)" = "200" ] || fail icon
+case "$(content_type)" in
+  image/x-icon | image/vnd.microsoft.icon) ;;
+  *) fail icon ;;
+esac
 [ "$(fetch /apple-icon.png)" = "200" ] || fail icon
+[ "$(content_type)" = "image/png" ] || fail icon
 
 # 5. /kit e /status ficam públicos, mas fora dos buscadores (D-22).
 for route in /kit /status; do
