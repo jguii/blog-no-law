@@ -6,6 +6,15 @@ import GlobalError from './global-error';
 // O SDK e o loader do next/font são substituídos: nada de rede e nenhum build do Next no teste.
 const sentry = vi.hoisted(() => ({ captureException: vi.fn() }));
 vi.mock('@sentry/nextjs', () => sentry);
+// next/link faz navegação suave: se o erro aconteceu em "/", o clique não troca o pathname e o
+// boundary não se limpa (WR-01). Este mock marca o uso do Link para o teste reprovar.
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: { children?: React.ReactNode }) => (
+    <a data-next-link="true" {...props}>
+      {children}
+    </a>
+  ),
+}));
 vi.mock('@/lib/fonts', () => ({
   body: { variable: 'fonte-corpo', className: 'fonte-corpo-cls' },
   title: { variable: 'fonte-titulo', className: 'fonte-titulo-cls' },
@@ -58,6 +67,10 @@ describe('Erro global com a identidade do clã', () => {
     const link = html.match(/<a [^>]*href="\/"[^>]*>[^<]*<\/a>/)?.[0] ?? '(sem link)';
     expect(link.includes('Voltar para a página inicial')).toBe(true);
     expect(/class="[^"]*bg-brand-button/.test(link)).toBe(true);
+  });
+
+  it('volta com navegação completa (<a>), que recupera mesmo quando o erro foi em "/"', () => {
+    expect(html.includes('data-next-link')).toBe(false);
   });
 
   it('não revela mensagem, digest nem pilha do erro ao visitante', () => {
