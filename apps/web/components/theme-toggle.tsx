@@ -1,8 +1,8 @@
 'use client';
 
-import { useLayoutEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { DragonMark } from '@/components/dragon-mark';
-import { THEME_KEY, resolveTheme, type Theme } from '@/lib/theme';
+import { THEME_KEY, resolveTheme, themeOnMount, type Theme } from '@/lib/theme';
 
 // O tema vive no atributo data-theme do <html> (o script anti-flash o aplica antes da pintura).
 // O botão só lê esse atributo e avisa os ouvintes quando ele muda.
@@ -29,22 +29,30 @@ function readServerTheme(): Theme {
   return 'dark';
 }
 
-function readStoredTheme(): Theme {
-  try {
-    return resolveTheme(localStorage.getItem(THEME_KEY));
-  } catch {
-    return 'dark';
-  }
-}
-
 export function ThemeToggle() {
   const theme = useSyncExternalStore(subscribe, readTheme, readServerTheme);
 
   // O Strict Mode do dev remonta e limpa atributos que o script pôs no <html>: reaplica a escolha
-  // salva (no-op em produção). Com o storage bloqueado, cai no escuro padrão.
+  // salva (no-op em produção). Com o storage bloqueado, mantém o tema atual do <html> em vez de
+  // forçar o escuro por cima da troca feita na sessão (WR-03).
   useLayoutEffect(() => {
-    document.documentElement.setAttribute('data-theme', readStoredTheme());
+    const root = document.documentElement;
+    root.setAttribute(
+      'data-theme',
+      themeOnMount(() => localStorage.getItem(THEME_KEY), root.getAttribute('data-theme')),
+    );
     notify();
+  }, []);
+
+  // Outra aba mudou o tema: acompanha (o evento `storage` só dispara nas outras abas).
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== THEME_KEY) return;
+      document.documentElement.setAttribute('data-theme', resolveTheme(event.newValue));
+      notify();
+    }
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const next: Theme = theme === 'dark' ? 'light' : 'dark';

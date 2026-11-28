@@ -12,6 +12,17 @@ export function resolveTheme(stored: string | null | undefined): Theme {
   return stored === 'light' ? 'light' : DEFAULT_THEME;
 }
 
+// Tema a aplicar quando um ThemeToggle monta. Com o storage legível, a escolha salva vale. Com
+// ele bloqueado (leitura lança), a troca vive só na sessão: o atributo atual do <html> é a fonte
+// da verdade e nunca é forçado de volta ao escuro por um segundo toggle que monta depois.
+export function themeOnMount(readStored: () => string | null, current: string | null): Theme {
+  try {
+    return resolveTheme(readStored());
+  } catch {
+    return resolveTheme(current);
+  }
+}
+
 // Script anti-flash do <head>: roda antes da primeira pintura e aplica a escolha salva.
 // Constante, sem dado de runtime e sem o caractere de abertura de marcação, porque entra no HTML
 // como texto filho de <script> (nunca como HTML bruto). O try/catch cobre storage bloqueado.
