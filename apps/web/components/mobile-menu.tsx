@@ -16,11 +16,7 @@ const PANEL_MAX_HEIGHT = 'max-h-[calc(100dvh-4.375rem)]';
 
 // Esc só vale quando o foco está dentro do contêiner do menu (faixa): com o foco em outro ponto
 // da página, ele não fecha o painel nem leva o foco de volta ao ☰ (IN-02).
-export function escapeClosesMenu(
-  key: string,
-  root: Element | null,
-  active: Node | null,
-): boolean {
+export function escapeClosesMenu(key: string, root: Element | null, active: Node | null): boolean {
   return key === 'Escape' && root !== null && active !== null && root.contains(active);
 }
 
