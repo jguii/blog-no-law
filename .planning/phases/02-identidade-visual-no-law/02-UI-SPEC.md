@@ -348,7 +348,7 @@ Tom: próximo, de amigos ("a gente"), um toque de humor (D-11) no Sobre e nas Re
 | Link de atalho | "Pular para o conteúdo" |
 | Rótulo da capa | "Clã do SA-MP · desde 2017" |
 | `h1` da capa (slogan) | "Uma nova face, uma nova história." |
-| Parágrafo da capa | "Somos o No Law, um clã nascido no GTA San Andreas Multiplayer em 2017, de uma amizade de mais de 10 anos. Este é o nosso canto para guardar as histórias, as fotos e os vídeos do grupo." |
+| Parágrafo da capa | "Somos a No Law, um clã nascido no GTA San Andreas Multiplayer em 2017 que resiste até os dias de hoje para além do GTA. Este é o nosso canto para guardar as histórias, as fotos e os vídeos do grupo." |
 | Legenda do banner | "Do acervo do clã · o banner" |
 | `alt` do banner | "Banner do clã No Law com o emblema dos dois dragões e o slogan “Uma nova face, uma nova história.”" |
 | `alt` do Open Graph | "No Law: emblema dos dragões e o slogan “Uma nova face, uma nova história.”" |
