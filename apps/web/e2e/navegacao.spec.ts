@@ -26,7 +26,7 @@ test('@e2e Menu mostra só o que existe', async ({ page, isMobile }) => {
   );
 
   await expect(page.getByRole('button', { name: 'Mudar para tema claro' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeHidden();
   await expect(page.locator('header').getByText(/Explorar|Perfil|Entrar|em breve/)).toHaveCount(0);
 
   await expectNoAxeViolations(page);
@@ -37,7 +37,7 @@ test('@e2e Menu sanduíche no celular', async ({ page, isMobile }) => {
 
   await page.goto('/');
 
-  const abrir = page.getByRole('button', { name: 'Abrir menu' });
+  const abrir = page.getByRole('button', { name: 'Menu', exact: true });
   const painel = page.locator('#menu-principal');
   await expect(abrir).toBeVisible();
   await expect(abrir).toHaveAttribute('aria-expanded', 'false');
@@ -51,7 +51,8 @@ test('@e2e Menu sanduíche no celular', async ({ page, isMobile }) => {
 
   await abrir.click();
 
-  const fechar = page.getByRole('button', { name: 'Fechar menu' });
+  // Mesmo botão, mesmo rótulo: só o aria-expanded muda.
+  const fechar = page.getByRole('button', { name: 'Menu', exact: true });
   await expect(fechar).toHaveAttribute('aria-expanded', 'true');
   await expect(painel).toBeVisible();
 
@@ -76,7 +77,7 @@ test('@e2e Menu sanduíche no celular', async ({ page, isMobile }) => {
 
   await expect(page).toHaveURL('/regras');
   await expect(page.locator('#menu-principal')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveAttribute(
     'aria-expanded',
     'false',
   );
@@ -86,7 +87,7 @@ test('@e2e Esc fecha o menu e devolve o foco', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'o ☰ só existe abaixo de 768px');
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Abrir menu' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const painel = page.locator('#menu-principal');
   await expect(painel).toBeVisible();
 
@@ -94,27 +95,45 @@ test('@e2e Esc fecha o menu e devolve o foco', async ({ page, isMobile }) => {
   await page.keyboard.press('Escape');
 
   await expect(painel).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Abrir menu' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeFocused();
+});
+
+test('@e2e Esc com o foco fora da faixa não fecha o menu', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'o ☰ só existe abaixo de 768px');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const painel = page.locator('#menu-principal');
+  await expect(painel).toBeVisible();
+
+  // Foco num link do conteúdo, fora do <header>: o Esc não age sobre o menu.
+  const linkDoConteudo = page.locator('main a').first();
+  await linkDoConteudo.focus();
+  await expect(linkDoConteudo).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await expect(painel).toBeVisible();
+  await expect(linkDoConteudo).toBeFocused();
 });
 
 test('@e2e Menu fecha ao alargar a janela', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'parte do celular, com o painel aberto');
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Abrir menu' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.locator('#menu-principal')).toBeVisible();
 
   await page.setViewportSize({ width: 1024, height: 768 });
 
   await expect(page.locator('#menu-principal')).toBeHidden();
-  await expect(page.getByRole('button', { name: /menu/ })).toBeHidden();
+  await expect(page.getByRole('button', { name: /menu/i })).toBeHidden();
   await expect(
     page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Início' }),
   ).toBeVisible();
 
   // Voltando ao celular, o painel não reaparece aberto.
   await page.setViewportSize({ width: 412, height: 915 });
-  await expect(page.getByRole('button', { name: 'Abrir menu' })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: 'Menu', exact: true })).toHaveAttribute(
     'aria-expanded',
     'false',
   );

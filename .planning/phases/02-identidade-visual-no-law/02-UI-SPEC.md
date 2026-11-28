@@ -304,7 +304,7 @@ Todos `aria-hidden`, sem `style=` inline, nunca sob texto sem plano sólido.
 
 ### Menu sanduíche (disclosure)
 
-- Botão ☰: `aria-expanded`, `aria-controls="menu-principal"`, rótulo "Abrir menu" / "Fechar menu" (ícone ☰ ↔ ✕). Fechado por padrão no SSR; só existe abaixo de 768px.
+- Botão ☰: `aria-expanded`, `aria-controls="menu-principal"`, rótulo fixo "Menu", com o estado só em `aria-expanded` (ícone ☰ ↔ ✕). Fechado por padrão no SSR; só existe abaixo de 768px.
 - **Esc** fecha e devolve o foco ao botão. Clicar em um link fecha. Tab percorre os itens na ordem. Ao crescer a janela para ≥ 768px o painel fecha e some. O painel não é modal (sem trava de foco, sem scroll lock).
 
 ### Movimento (D-20) e `prefers-reduced-motion`
@@ -344,7 +344,7 @@ Tom: próximo, de amigos ("a gente"), um toque de humor (D-11) no Sobre e nas Re
 | Rodapé (texto) / selo | "No Law · desde 2017" / "NO" "LAW" |
 | Marca no header | "No Law" |
 | Botão de tema (`aria-label`) | "Mudar para tema claro" (no escuro) · "Mudar para tema escuro" (no claro) |
-| Botão do menu (`aria-label`) | "Abrir menu" · "Fechar menu" |
+| Botão do menu (`aria-label`) | "Menu" (fixo; o estado vai em `aria-expanded`) |
 | Link de atalho | "Pular para o conteúdo" |
 | Rótulo da capa | "Clã do SA-MP · desde 2017" |
 | `h1` da capa (slogan) | "Uma nova face, uma nova história." |

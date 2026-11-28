@@ -24,8 +24,8 @@ Tags: `@unit` `@e2e`
 
 - **Dado** que o visitante está no celular (abaixo de 768px) e abre `/`
 - **Quando** vê o topo da página
-- **Então** as pílulas não aparecem e o botão ☰ "Abrir menu" aparece depois do botão de tema, fechado (`aria-expanded="false"`)
-- **E** ao tocar no ☰ o painel "menu-principal" abre logo abaixo da faixa e o botão passa a "Fechar menu"
+- **Então** as pílulas não aparecem e o botão ☰ "Menu" aparece depois do botão de tema, fechado (`aria-expanded="false"`)
+- **E** ao tocar no ☰ o painel "menu-principal" abre logo abaixo da faixa e o botão passa a `aria-expanded="true"` (o rótulo "Menu" não muda)
 - **E** Tab percorre "Início", "Sobre o clã" e "Regras", nessa ordem
 - **E** o axe não encontra violações WCAG 2.1 A/AA com o painel aberto
 - **E** ao tocar em "Regras" a URL vira `/regras` e o painel fecha
@@ -37,7 +37,7 @@ Tags: `@e2e`
 - **Dado** que o visitante está no celular com o painel do ☰ aberto e o foco num link do painel
 - **Quando** aperta Esc
 - **Então** o painel fecha
-- **E** o foco volta ao botão ☰ ("Abrir menu")
+- **E** o foco volta ao botão ☰ ("Menu")
 
 ## Cenário: Menu fecha ao alargar a janela
 

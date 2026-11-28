@@ -72,7 +72,7 @@ describe('SiteHeader: navegação principal (D-08)', () => {
   it('põe o ☰ depois do botão de tema (ordem no celular: tema, depois menu)', () => {
     const html = renderHeader('/');
     const tema = html.indexOf('aria-label="Mudar para tema claro"');
-    const menu = html.indexOf('aria-label="Abrir menu"');
+    const menu = html.indexOf('aria-label="Menu"');
     expect(menu > tema && tema > -1).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { CloseIcon, MenuIcon } from './icons';
-import { MobileMenu } from './mobile-menu';
+import { MobileMenu, escapeClosesMenu } from './mobile-menu';
 
 // O App Router não existe no teste: o caminho atual é fixo.
 vi.mock('next/navigation', () => ({
@@ -12,11 +12,13 @@ vi.mock('next/navigation', () => ({
 describe('MobileMenu: HTML do servidor (D-10)', () => {
   const html = renderToStaticMarkup(<MobileMenu />);
 
-  it('tem o botão ☰ fechado, ligado ao painel "menu-principal", com o rótulo "Abrir menu"', () => {
+  it('tem o botão ☰ fechado, ligado ao painel "menu-principal", com o rótulo fixo "Menu"', () => {
     expect(html.includes('<button type="button"')).toBe(true);
     expect(html.includes('aria-expanded="false"')).toBe(true);
     expect(html.includes('aria-controls="menu-principal"')).toBe(true);
-    expect(html.includes('aria-label="Abrir menu"')).toBe(true);
+    // Rótulo estável: quem informa aberto/fechado é o aria-expanded (padrão disclosure, IN-02).
+    expect(html.includes('aria-label="Menu"')).toBe(true);
+    expect(html.includes('Abrir menu')).toBe(false);
   });
 
   it('tem o painel "menu-principal" escondido pelo atributo hidden', () => {
@@ -60,5 +62,27 @@ describe('MenuIcon e CloseIcon', () => {
     expect(close.startsWith('<svg aria-hidden="true"')).toBe(true);
     expect(menu.includes('<text')).toBe(false);
     expect(close.includes('<text')).toBe(false);
+  });
+});
+
+// IN-02: o Esc só age quando o foco está dentro do menu/faixa; em outro ponto da página não
+// fecha nem rouba o foco. Sem DOM no teste: o `root` é um duplo com `contains`.
+describe('escapeClosesMenu', () => {
+  const dentro = { id: 'dentro' } as unknown as Node;
+  const fora = { id: 'fora' } as unknown as Node;
+  const root = { contains: (node: Node | null) => node === dentro } as unknown as Element;
+
+  it('fecha com Esc quando o foco está dentro do contêiner', () => {
+    expect(escapeClosesMenu('Escape', root, dentro)).toBe(true);
+  });
+
+  it('ignora Esc com o foco fora do contêiner ou sem foco', () => {
+    expect(escapeClosesMenu('Escape', root, fora)).toBe(false);
+    expect(escapeClosesMenu('Escape', root, null)).toBe(false);
+  });
+
+  it('ignora outras teclas e a ausência de contêiner', () => {
+    expect(escapeClosesMenu('Enter', root, dentro)).toBe(false);
+    expect(escapeClosesMenu('Escape', null, dentro)).toBe(false);
   });
 });
