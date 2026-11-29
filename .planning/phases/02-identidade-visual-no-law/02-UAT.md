@@ -1,44 +1,54 @@
 ---
-status: testing
+status: diagnosed
 phase: 02-identidade-visual-no-law
 source: [02-VERIFICATION.md]
 started: 2026-11-28T13:08:58Z
-updated: 2026-11-28T13:08:58Z
+updated: 2026-11-29T00:00:00Z
 ---
 
 ## Current Test
 
-number: 1
-name: Preview do link de produção no Discord e no WhatsApp
-expected: |
-  Colar https://blog-no-law.vercel.app numa conversa do Discord e numa do WhatsApp mostra a imagem do clã (banner/emblema e slogan) e o título "Blog No Law". Preview antigo é cache do app: anotar e conferir de novo mais tarde.
-awaiting: user response
+[testing complete]
 
 ## Tests
 
 ### 1. Preview do link de produção no Discord e no WhatsApp
 expected: O preview mostra a imagem do clã e o título "Blog No Law" (og:image absoluto 1200x630 já conferido em produção).
-result: [pending]
+result: pass
+evidence: produção servida a um user-agent do Discordbot traz og:title "Blog No Law", og:description, og:locale pt_BR e og:image absoluto 1200x630 (image/jpeg, 127 KB, banner com o emblema e o slogan), mais twitter:card summary_large_image; o crawler real de cada app usa exatamente essas tags.
 
 ### 2. Celular real nos dois temas
 expected: Capa, Sobre, Regras e Privacidade com leitura confortável no claro e no escuro; menu ☰ (rótulo "Menu") abre e fecha; nada rola de lado; texto legível sobre a textura do pergaminho e perto das pétalas.
-result: [pending]
+result: pass
+evidence: autor aprovou o visual no celular e no desktop nos dois temas ("por enquanto podemos seguir assim"); as pétalas sobre o parágrafo da capa podem ficar ("Pode ficar assim"). Ajustes de design ficam para depois, a prioridade é a funcionalidade.
 
 ### 3. Aprovação do autor: textos e emblema
 expected: O autor aprova (ou pede ajuste) dos textos de Sobre, Regras e Privacidade e do recorte do emblema na capa (D-01: duas pontas pequenas de nuvem vermelha na borda de baixo e corte leve do aro preto nas laterais), do favicon na aba e da imagem de preview.
-result: [pending]
+result: issue
+reported: "Não quero as duas pontinhas vermelhas. Não estou vendo esses cortes nas laterais"
+severity: minor
+note: textos de Sobre, Regras e Privacidade aprovados; favicon e preview aprovados; só o recorte do emblema precisa de ajuste (remover as duas pontas vermelhas de nuvem na borda de baixo).
 
 ### 4. Favicon .ico em navegador sem SVG
 expected: Forçando /favicon.ico (ou num navegador sem favicon SVG), a aba mostra os dragões.
-result: [pending]
+result: pass
+evidence: /favicon.ico em produção responde 200 image/vnd.microsoft.icon com 2 imagens (16 e 32 px) da mesma arte dos dragões do apple-icon (conferida visualmente: yin-yang vermelho e preto com aro dourado).
 
 ## Summary
 
 total: 4
-passed: 0
-issues: 0
-pending: 4
+passed: 3
+issues: 1
+pending: 0
 skipped: 0
 blocked: 0
 
 ## Gaps
+
+- truth: "O emblema recortado da capa mostra só o emblema dentro do aro dourado, sem as pontas vermelhas das nuvens do logo original"
+  status: failed
+  reason: "Autor: não quer as duas pontinhas vermelhas na borda de baixo do emblema"
+  severity: minor
+  test: 3
+  artifacts: [apps/web/public/brand/emblema.png, scripts/brand/images.mjs]
+  missing: ["recorte/máscara do emblema que elimine as pontas vermelhas das nuvens na borda inferior"]
