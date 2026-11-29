@@ -4,10 +4,10 @@ current_phase: 02
 current_phase_name: Identidade visual No Law
 status: executing
 stopped_at: Completed 02-09-PLAN.md
-last_updated: "2026-11-28T17:02:00.841Z"
+last_updated: "2026-11-29T15:07:20.147Z"
 last_activity: 2026-11-28
 last_activity_desc: Phase 02 execution started
-state_head: 56ebf5abedd7adef9d123f75bc51373e8be20fde
+state_head: 1da92645b70ae81809f70fce918d25f76cebb5cd
 progress:
   total_phases: 8
   completed_phases: 1
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-26)
 Phase: 02 (Identidade visual No Law) — EXECUTING
 Plan: 14 of 14
 Status: Executada e no ar; aguardando UAT (02-UAT.md, /gsd-verify-work 2)
-Last activity: 2026-11-28 - Completed quick task 261128-f8e: Atualizar o parágrafo da capa (texto do autor)
+Last activity: 2026-11-29 - Completed quick task 261129-gkj: emblema da capa sem as pontas vermelhas das nuvens (gap UAT 02)
 
 Progress: [█░░░░░░░░░] 13%
 
@@ -93,6 +93,7 @@ Recent decisions affecting current work:
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 261128-f8e | Atualizar o parágrafo da capa para o texto do autor (Somos a No Law ... resiste até os dias de hoje para além do GTA ...) | 2026-11-28 | 56ebf5a | [261128-f8e-atualizar-o-par-grafo-da-capa-para-somos](./quick/261128-f8e-atualizar-o-par-grafo-da-capa-para-somos/) |
+| 261129-gkj | Remover as duas pontas vermelhas de nuvem da borda inferior do emblema da capa (gap UAT 02 item 3) | 2026-11-29 | 1da9264 | [261129-gkj-remover-as-duas-pontas-vermelhas-de-nuve](./quick/261129-gkj-remover-as-duas-pontas-vermelhas-de-nuve/) |
 
 ## Deferred Items
 
