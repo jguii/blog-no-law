@@ -11,7 +11,7 @@
     {
       "number": "2",
       "name": "Identidade visual No Law",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "3",
@@ -46,8 +46,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 2 of 8 · 13% · executing"
+    "label": "Advance to the next step (plan phase 3)",
+    "reason": "Phase 3 of 8 — needs a plan"
   },
-  "updated_at": "2026-11-28T12:55:04.663Z"
+  "updated_at": "2026-11-29T15:09:54.940Z"
 }
