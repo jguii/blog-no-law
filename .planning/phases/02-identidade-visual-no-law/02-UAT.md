@@ -1,5 +1,5 @@
 ---
-status: diagnosed
+status: complete
 phase: 02-identidade-visual-no-law
 source: [02-VERIFICATION.md]
 started: 2026-11-28T13:08:58Z
@@ -24,10 +24,8 @@ evidence: autor aprovou o visual no celular e no desktop nos dois temas ("por en
 
 ### 3. Aprovação do autor: textos e emblema
 expected: O autor aprova (ou pede ajuste) dos textos de Sobre, Regras e Privacidade e do recorte do emblema na capa (D-01: duas pontas pequenas de nuvem vermelha na borda de baixo e corte leve do aro preto nas laterais), do favicon na aba e da imagem de preview.
-result: issue
-reported: "Não quero as duas pontinhas vermelhas. Não estou vendo esses cortes nas laterais"
-severity: minor
-note: textos de Sobre, Regras e Privacidade aprovados; favicon e preview aprovados; só o recorte do emblema precisa de ajuste (remover as duas pontas vermelhas de nuvem na borda de baixo).
+result: pass
+evidence: textos de Sobre, Regras e Privacidade, favicon e preview aprovados pelo autor. O ajuste pedido no emblema ("Não quero as duas pontinhas vermelhas") foi feito no quick task 261129-gkj (commits 1784241, c8d4fa3, 1da9264): as zonas das pontas passaram de 1244 e 1100 pixels vermelhos para 0, travado por teste em scripts/brand/images.test.mjs, e a prévia de 300px confirma o anel contínuo sem as pontas. O corte lateral do aro não é visível para o autor e fica como está.
 
 ### 4. Favicon .ico em navegador sem SVG
 expected: Forçando /favicon.ico (ou num navegador sem favicon SVG), a aba mostra os dragões.
@@ -37,8 +35,8 @@ evidence: /favicon.ico em produção responde 200 image/vnd.microsoft.icon com 2
 ## Summary
 
 total: 4
-passed: 3
-issues: 1
+passed: 4
+issues: 0
 pending: 0
 skipped: 0
 blocked: 0
@@ -46,7 +44,8 @@ blocked: 0
 ## Gaps
 
 - truth: "O emblema recortado da capa mostra só o emblema dentro do aro dourado, sem as pontas vermelhas das nuvens do logo original"
-  status: failed
+  status: resolved
+  resolved_by: quick-261129-gkj (c8d4fa3)
   reason: "Autor: não quer as duas pontinhas vermelhas na borda de baixo do emblema"
   severity: minor
   test: 3
