@@ -1,6 +1,6 @@
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { THEME_INIT_SCRIPT, THEME_KEY, resolveTheme } from './theme';
+import { THEME_INIT_SCRIPT, THEME_KEY, resolveTheme, themeOnMount } from './theme';
 
 // Roda o script anti-flash num contexto isolado, sem navegador. Devolve todos os atributos gravados
 // no <html> e quantas vezes o script tentou gravar (para provar que o valor cru nunca vai ao DOM).
@@ -80,5 +80,28 @@ describe('THEME_INIT_SCRIPT', () => {
   it('é uma constante: o mesmo texto em duas importações', async () => {
     const outra = await import('./theme');
     expect(outra.THEME_INIT_SCRIPT).toBe(THEME_INIT_SCRIPT);
+  });
+});
+
+// WR-03: montar um ThemeToggle com o storage bloqueado não pode forçar `dark` por cima do tema
+// que o visitante já trocou na sessão (o atributo do <html> é a fonte da verdade nesse caso).
+describe('themeOnMount', () => {
+  const bloqueado = () => {
+    throw new Error('storage bloqueado');
+  };
+
+  it('com o storage legível, a escolha salva vale', () => {
+    expect(themeOnMount(() => 'light', 'dark')).toBe('light');
+    expect(themeOnMount(() => null, 'light')).toBe('dark');
+  });
+
+  it('com o storage bloqueado, mantém o tema que já está no <html>', () => {
+    expect(themeOnMount(bloqueado, 'light')).toBe('light');
+    expect(themeOnMount(bloqueado, 'dark')).toBe('dark');
+  });
+
+  it('com o storage bloqueado e sem atributo válido, cai no escuro padrão', () => {
+    expect(themeOnMount(bloqueado, null)).toBe('dark');
+    expect(themeOnMount(bloqueado, '"><x>')).toBe('dark');
   });
 });

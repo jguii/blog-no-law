@@ -22,7 +22,7 @@ O Blog No Law sai do zero e vira um acervo público e moderado da história do c
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Esqueleto no ar com testes e CI** - Next + NestJS + Supabase em produção, com pre-push, CI, `main` protegida, RLS, observabilidade e backups (completed 2026-11-26)
-- [ ] **Phase 2: Identidade visual No Law** - Tokens da paleta do clã, logo, kit Tailwind + shadcn/ui, temas claro/escuro, layout responsivo e páginas institucionais
+- [x] **Phase 2: Identidade visual No Law** - Tokens da paleta do clã, logo, kit Tailwind + shadcn/ui, temas claro/escuro, layout responsivo e páginas institucionais (completed 2026-11-29)
 - [ ] **Phase 3: Login com Discord e controle de acesso** - Login Discord com cookies httpOnly, gate de membro via bot, insígnias de cargos e painel de papéis
 - [ ] **Phase 4: Publicar e moderar posts** - Editor Tiptap, categorias, ano, rascunho, fila de aprovação, revisões, link permanente e log de auditoria
 - [ ] **Phase 5: Imagens e YouTube nos posts** - Upload seguro de imagens (WebP, sem EXIF), vídeos do YouTube, imagens privadas até a aprovação, lightbox e exclusão de post
@@ -93,7 +93,7 @@ Plans:
   3. Visitante lê as páginas Sobre o clã, Regras e Política de Privacidade com layout que se adapta a celular e desktop, sem rolagem horizontal.
   4. Uma página de referência do kit mostra os componentes base (Tailwind + shadcn/ui) com os tokens do clã: cores, tipografia e espaçamento. Os dois temas atingem contraste WCAG AA.
   5. Os testes da fase passam na CI: componentes no Vitest e E2E no Playwright com axe nos dois temas e em viewport de celular. O shell com a nova identidade está no ar.
-**Plans**: 13/14 plans executed
+**Plans**: 14/14 plans complete
 
 Plans:
 **Wave 1**
@@ -118,7 +118,7 @@ Plans:
 - [x] 02-14-PLAN.md — Capa completa: emblema com brilho, banner pendurado e pétalas
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 02-09-PLAN.md — Suíte E2E transversal, PR com `ci-ok` verde, merge e identidade comprovada em produção
+- [x] 02-09-PLAN.md — Suíte E2E transversal, PR com `ci-ok` verde, merge e identidade comprovada em produção
 **UI hint**: yes
 
 ### Phase 3: Login com Discord e controle de acesso
@@ -240,7 +240,7 @@ As fases rodam em ordem numérica: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Esqueleto no ar com testes e CI | 14/14 | Complete    | 2026-11-26 |
-| 2. Identidade visual No Law | 13/14 | In Progress | - |
+| 2. Identidade visual No Law | 14/14 | Complete    | 2026-11-29 |
 | 3. Login com Discord e controle de acesso | 0/TBD | Not started | - |
 | 4. Publicar e moderar posts | 0/TBD | Not started | - |
 | 5. Imagens e YouTube nos posts | 0/TBD | Not started | - |

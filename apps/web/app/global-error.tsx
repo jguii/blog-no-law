@@ -1,7 +1,6 @@
 'use client';
 
 import * as Sentry from '@sentry/nextjs';
-import Link from 'next/link';
 import { useEffect } from 'react';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -43,9 +42,12 @@ export default function GlobalError({
               <p className="text-body">
                 Tivemos um problema do nosso lado. Tente de novo em instantes.
               </p>
-              <Link href="/" className={buttonVariants({ variant: 'primary' })}>
+              {/* <a> comum de propósito: o boundary raiz só se limpa quando o pathname muda, então um
+                  Link em "/" deixaria a tela de erro no lugar. A navegação completa sobe árvore nova. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/" className={buttonVariants({ variant: 'primary' })}>
                 Voltar para a página inicial
-              </Link>
+              </a>
             </CardContent>
           </Card>
         </main>

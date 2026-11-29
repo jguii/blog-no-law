@@ -37,9 +37,9 @@ export default function Home() {
               <BrushStroke variant="title" />
             </div>
             <p className="text-body max-w-prose">
-              Somos o No Law, um clã nascido no GTA San Andreas Multiplayer em 2017, de uma amizade
-              de mais de 10 anos. Este é o nosso canto para guardar as histórias, as fotos e os
-              vídeos do grupo.
+              Somos a No Law, um clã nascido no GTA San Andreas Multiplayer em 2017 que resiste até
+              os dias de hoje para além do GTA. Este é o nosso canto para guardar as histórias, as
+              fotos e os vídeos do grupo.
             </p>
             <div className="flex w-full flex-wrap gap-4 max-[480px]:flex-col">
               <Link

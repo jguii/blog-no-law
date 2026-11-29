@@ -50,6 +50,7 @@ export const TOKENS: Readonly<Record<TokenScope, TokenSet>> = {
   faixa: {
     background: '#000000',
     foreground: '#d3aa82',
+    'muted-foreground': '#bfa07f',
     link: '#ff6b75',
     border: '#a8845f',
     ring: '#ff6b75',
@@ -90,6 +91,7 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   ...pairsOfTheme('light'),
   ...pairsOfTheme('dark'),
   ...pairs('faixa', 'foreground', FAIXA_BGS, 4.5),
+  ...pairs('faixa', 'muted-foreground', FAIXA_BGS, 4.5),
   ...pairs('faixa', 'link', FAIXA_BGS, 4.5),
   ...pairs('faixa', 'ring', FAIXA_BGS, 3),
   ...pairs('faixa', 'border', FAIXA_BGS, 3),

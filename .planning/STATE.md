@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 02
-current_phase_name: Identidade visual No Law
-status: executing
-stopped_at: Phase 2 UI-SPEC approved
-last_updated: "2026-11-28T01:34:08.797Z"
-last_activity: 2026-11-27
-last_activity_desc: Phase 02 execution started
-state_head: 27d761110c052feb5931e55a535d0700781eaec7
+current_phase: 3
+current_phase_name: Login com Discord e controle de acesso
+status: planning
+stopped_at: Phase 02 complete, ready to plan Phase 3
+last_updated: "2026-11-29T15:13:23.183Z"
+last_activity: 2026-11-29
+last_activity_desc: "Phase 02 shipped as PR #11"
+state_head: 59b84da0f7ea92a1757159b11606160b744fbd19
 progress:
   total_phases: 8
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 28
-  completed_plans: 14
-  percent: 13
+  completed_plans: 28
+  percent: 25
 ---
 
 # Project State
@@ -27,17 +27,17 @@ See: .planning/PROJECT.md (updated 2026-11-26)
 
 ## Current Position
 
-Phase: 02 (Identidade visual No Law) — EXECUTING
-Plan: 1 of 14
-Status: Executing Phase 02
-Last activity: 2026-11-27 — Phase 02 execution started
+Phase: 3 — Login com Discord e controle de acesso
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-29 -- Phase 02 shipped as PR #11
 
-Progress: [█░░░░░░░░░] 13%
+Progress: [███░░░░░░░] 25%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 14
+- Total plans completed: 28
 - Average duration: -
 - Total execution time: 0 hours
 
@@ -46,12 +46,18 @@ Progress: [█░░░░░░░░░] 13%
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 01 | 14 | - | - |
+| 02 | 14 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
 - Trend: -
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 02 P09 | 45 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -67,6 +73,7 @@ Recent decisions affecting current work:
 - [Roadmap]: Eras e conquistas ficam isoladas na Fase 8 (dependem só da Fase 6) e podem ser adiadas sem bloquear o lançamento.
 - [Fase 1, concluída 2026-11-26]: produção no ar (Vercel iad1 + Render Virginia + Supabase us-east-1), `ci-ok` obrigatório, deploy no merge, backups cifrados diários. `TRUST_PROXY_HOPS=3` medido por sonda; o DSN do Sentry estava com chave errada e foi corrigido; plano B da Railway provado e apagado.
 - [Fase 1]: Oracle descartada (exige CNPJ); API na Render (Virginia), plano B Railway em boot único; Supabase us-east-1, Vercel iad1. Só .claude/CLAUDE.md vai para o repo público. Repo público, branch por fase + PR, deploy automático. ORM: Prisma 7.10.1.
+- [Phase 02]: [02-09] verify-remote-web.sh separa xframe de csp e usa só o caminho do og:image no host verificado; E2E local validado na imagem oficial do Playwright (Docker) antes do push
 
 ### Pending Todos
 
@@ -78,9 +85,16 @@ Recent decisions affecting current work:
 - [Fase 5] Definir a política para GIFs animados: recusar, usar o primeiro quadro ou converter para WebP animado com limite.
 - [Fase 7] Qualquer usuário Discord pode comentar, mas ban/mute e denúncia estão em "Ideias futuras". Mitigação: rate limit e remoção por moderador. Reavaliar antes de divulgar o blog.
 - [Fase 2] RESOLVIDO (02-09): a home era só a página de status, sem CSS e sem CSP (01-UI-REVIEW.md, 13/24). A Fase 2 reconstruiu a home como capa estática, moveu o status para `/status` e pôs a CSP v1 no web.
-- [Fase 4] A CSP v1 do web usa `'unsafe-inline'` em `script-src` (sem nonce); migrar para nonce por `proxy.ts` quando houver conteúdo de usuário (02-RESEARCH, Open Question 5). Em produção, conferir que o `.ts` importado pelo `next.config.ts` carrega na Vercel e que as rotas continuam estáticas.
+- [Fase 4, BLOQUEANTE antes de aceitar conteúdo de usuário] A CSP v1 do web usa `'unsafe-inline'` em `script-src` (sem nonce); migrar para nonce por `proxy.ts` quando houver conteúdo de usuário (02-RESEARCH, Open Question 5; 02-REVIEW WR-02: avaliar nonce com `strict-dynamic` ou hashes e trocar a asserção de `security-headers.test.ts`). Em produção, conferir que o `.ts` importado pelo `next.config.ts` carrega na Vercel e que as rotas continuam estáticas.
 - [Backlog 999.1] Backup sem retry em 5xx da API do GitHub (falhou em 2026-11-25).
 - [Fases 3, 4, 5, 6] Há spikes indicados pela pesquisa; ver "Notas transversais" no ROADMAP.md.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 261128-f8e | Atualizar o parágrafo da capa para o texto do autor (Somos a No Law ... resiste até os dias de hoje para além do GTA ...) | 2026-11-28 | 56ebf5a | [261128-f8e-atualizar-o-par-grafo-da-capa-para-somos](./quick/261128-f8e-atualizar-o-par-grafo-da-capa-para-somos/) |
+| 261129-gkj | Remover as duas pontas vermelhas de nuvem da borda inferior do emblema da capa (gap UAT 02 item 3) | 2026-11-29 | 1da9264 | [261129-gkj-remover-as-duas-pontas-vermelhas-de-nuve](./quick/261129-gkj-remover-as-duas-pontas-vermelhas-de-nuve/) |
 
 ## Deferred Items
 
@@ -92,6 +106,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-27T05:06:44.329Z
-Stopped at: Phase 2 UI-SPEC approved
-Resume file: .planning/phases/02-identidade-visual-no-law/02-UI-SPEC.md
+Last session: 2026-11-28T12:55:08.678Z
+Stopped at: Phase 02 complete, ready to plan Phase 3
+Resume file: None

@@ -19,7 +19,7 @@ Tags: `@unit` `@e2e`
 - **Dado** que o visitante abre `/` em qualquer tema
 - **Quando** a capa carrega
 - **Então** vê o rótulo "Clã do SA-MP · desde 2017" e o slogan "Uma nova face, uma nova história." no único título `h1`
-- **E** vê o emblema do clã recortado, com aro dourado, e o banner pendurado com a legenda "Do acervo do clã · o banner"
+- **E** vê o emblema do clã recortado, com aro dourado e sem as pontas vermelhas das nuvens na borda de baixo, e o banner pendurado com a legenda "Do acervo do clã · o banner"
 - **E** o botão "Conheça o clã" leva a `/sobre` e o botão "Leia as regras" leva a `/regras`
 - **E** a página não tem violações de acessibilidade (WCAG 2.1 A/AA) nos temas escuro e claro
 

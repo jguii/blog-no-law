@@ -1,5 +1,5 @@
 // Ícones do menu em SVG inline, desenhados à mão (D-23: nenhuma biblioteca de ícones). São só
-// decoração: o botão que os usa tem o próprio rótulo ("Abrir menu" / "Fechar menu"), então o SVG
+// decoração: o botão que os usa tem o próprio rótulo fixo ("Menu", com aria-expanded para o estado), então o SVG
 // é `aria-hidden` e não tem texto. O traço usa `currentColor` e herda a cor do botão.
 const ICON = {
   width: 24,

@@ -243,7 +243,7 @@ Ordem, de cima para baixo:
 
 1. **Seção hero** (`<section aria-labelledby="titulo-capa">`) com a camada de pétalas e duas colunas em flex com wrap: texto (`flex: 999 1 460px`) e emblema (`flex: 1 1 360px`). No celular empilha: emblema 220px primeiro, depois o texto.
    - Texto: rótulo (Label, caixa alta, `--link`) "Clã do SA-MP · desde 2017"; `h1` no tamanho Display (`text-display`, 52/36) com o slogan; traço de pincel de 3px (160 a 260px de largura) sob o `h1`; parágrafo Body; dois CTAs: **primário** "Conheça o clã" → `/sobre` e **secundário** "Leia as regras" → `/regras` (52px, gap 16px, empilham a 100% abaixo de 480px).
-   - Emblema: recorte PNG do emblema (`public/brand/emblema.png`, `alt=""`, decorativo, o nome está no `h1`), 340px (220px no celular), aro dourado, **brilho radial vermelho** atrás pulsando em 6s. `loading="eager"` e `fetchPriority="high"` (Next 16: sem `priority`).
+   - Emblema: recorte PNG do emblema (`public/brand/emblema.png`, `alt=""`, decorativo, o nome está no `h1`), recortado sem as pontas vermelhas das nuvens do logo na borda de baixo (UAT da fase 2, teste 3), 340px (220px no celular), aro dourado, **brilho radial vermelho** atrás pulsando em 6s. `loading="eager"` e `fetchPriority="high"` (Next 16: sem `priority`).
 2. **Banner pendurado como pergaminho** (`<figure>`): bastão marrom (`aria-hidden`) em cima, imagem do banner `aspect-ratio: 3/1` (`public/brand/banner.jpg`, 1500x500, `loading="lazy"`), bastão embaixo, `<figcaption>` Label "Do acervo do clã · o banner". `alt`: ver Copywriting. Largura 100% do container, máximo 1152px.
 3. Texto da capa **nunca** fica sobre o banner nem sobre pétalas sem plano sólido: o fundo da seção é `--background`, as pétalas ficam em camada `aria-hidden` atrás do texto (`z-index` menor, `pointer-events: none`).
 
@@ -304,7 +304,7 @@ Todos `aria-hidden`, sem `style=` inline, nunca sob texto sem plano sólido.
 
 ### Menu sanduíche (disclosure)
 
-- Botão ☰: `aria-expanded`, `aria-controls="menu-principal"`, rótulo "Abrir menu" / "Fechar menu" (ícone ☰ ↔ ✕). Fechado por padrão no SSR; só existe abaixo de 768px.
+- Botão ☰: `aria-expanded`, `aria-controls="menu-principal"`, rótulo fixo "Menu", com o estado só em `aria-expanded` (ícone ☰ ↔ ✕). Fechado por padrão no SSR; só existe abaixo de 768px.
 - **Esc** fecha e devolve o foco ao botão. Clicar em um link fecha. Tab percorre os itens na ordem. Ao crescer a janela para ≥ 768px o painel fecha e some. O painel não é modal (sem trava de foco, sem scroll lock).
 
 ### Movimento (D-20) e `prefers-reduced-motion`
@@ -344,11 +344,11 @@ Tom: próximo, de amigos ("a gente"), um toque de humor (D-11) no Sobre e nas Re
 | Rodapé (texto) / selo | "No Law · desde 2017" / "NO" "LAW" |
 | Marca no header | "No Law" |
 | Botão de tema (`aria-label`) | "Mudar para tema claro" (no escuro) · "Mudar para tema escuro" (no claro) |
-| Botão do menu (`aria-label`) | "Abrir menu" · "Fechar menu" |
+| Botão do menu (`aria-label`) | "Menu" (fixo; o estado vai em `aria-expanded`) |
 | Link de atalho | "Pular para o conteúdo" |
 | Rótulo da capa | "Clã do SA-MP · desde 2017" |
 | `h1` da capa (slogan) | "Uma nova face, uma nova história." |
-| Parágrafo da capa | "Somos o No Law, um clã nascido no GTA San Andreas Multiplayer em 2017, de uma amizade de mais de 10 anos. Este é o nosso canto para guardar as histórias, as fotos e os vídeos do grupo." |
+| Parágrafo da capa | "Somos a No Law, um clã nascido no GTA San Andreas Multiplayer em 2017 que resiste até os dias de hoje para além do GTA. Este é o nosso canto para guardar as histórias, as fotos e os vídeos do grupo." |
 | Legenda do banner | "Do acervo do clã · o banner" |
 | `alt` do banner | "Banner do clã No Law com o emblema dos dois dragões e o slogan “Uma nova face, uma nova história.”" |
 | `alt` do Open Graph | "No Law: emblema dos dragões e o slogan “Uma nova face, uma nova história.”" |

@@ -14,6 +14,12 @@ type MobileMenuProps = {
 // que sobra da janela, para um celular deitado não cortar o último item.
 const PANEL_MAX_HEIGHT = 'max-h-[calc(100dvh-4.375rem)]';
 
+// Esc só vale quando o foco está dentro do contêiner do menu (faixa): com o foco em outro ponto
+// da página, ele não fecha o painel nem leva o foco de volta ao ☰ (IN-02).
+export function escapeClosesMenu(key: string, root: Element | null, active: Node | null): boolean {
+  return key === 'Escape' && root !== null && active !== null && root.contains(active);
+}
+
 // Menu sanduíche do celular (D-10, D-23): um disclosure, não um diálogo. O botão ☰ (44x44) abre um
 // painel logo abaixo da faixa; o painel não é modal, então não trava foco nem rolagem. Nasce
 // fechado no HTML do servidor (atributo `hidden`) e só existe abaixo de 768px (`md:hidden`).
@@ -22,12 +28,15 @@ const PANEL_MAX_HEIGHT = 'max-h-[calc(100dvh-4.375rem)]';
 export function MobileMenu({ panelId = 'menu-principal' }: MobileMenuProps) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
-  // Esc fecha e devolve o foco ao ☰ (onde o visitante estava antes de abrir).
+  // Esc fecha e devolve o foco ao ☰ (onde o visitante estava antes de abrir), mas só com o foco
+  // dentro da faixa (o <header> que contém o menu) ou do próprio menu.
   useEffect(() => {
     if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      const container = rootRef.current?.closest('header') ?? rootRef.current;
+      if (escapeClosesMenu(event.key, container, document.activeElement)) {
         setOpen(false);
         buttonRef.current?.focus();
       }
@@ -48,14 +57,14 @@ export function MobileMenu({ panelId = 'menu-principal' }: MobileMenuProps) {
   }, []);
 
   return (
-    <div className="md:hidden">
+    <div ref={rootRef} className="md:hidden">
       <button
         type="button"
         ref={buttonRef}
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+        aria-label="Menu"
         className="inline-flex size-11 items-center justify-center rounded-full border-2 border-border bg-transparent text-foreground hover:bg-accent"
       >
         {open ? <CloseIcon /> : <MenuIcon />}

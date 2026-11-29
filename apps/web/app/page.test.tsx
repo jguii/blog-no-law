@@ -23,7 +23,7 @@ describe('capa do clã em /', () => {
 
   it('traz o parágrafo da UI-SPEC', () => {
     expect(html).toContain(
-      'Somos o No Law, um clã nascido no GTA San Andreas Multiplayer em 2017, de uma amizade de mais de 10 anos. Este é o nosso canto para guardar as histórias, as fotos e os vídeos do grupo.',
+      'Somos a No Law, um clã nascido no GTA San Andreas Multiplayer em 2017 que resiste até os dias de hoje para além do GTA. Este é o nosso canto para guardar as histórias, as fotos e os vídeos do grupo.',
     );
   });
 
