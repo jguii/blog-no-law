@@ -2,6 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import NotFound, { metadata } from './not-found';
 
+// Separa um atributo `class` em lista (lista vazia para `undefined`).
+function classes(valor: string | undefined): string[] {
+  return (valor ?? '').split(/\s+/).filter((c) => c !== '');
+}
+
+const RESPIRO = ['md:px-8', 'md:py-16', 'px-4', 'py-8'];
+const PADDING = /^(?:[a-z0-9]+:)*p[xytblrse]?-/;
+
 describe('404 com a identidade do clã', () => {
   const html = renderToStaticMarkup(<NotFound />);
 
@@ -27,5 +35,13 @@ describe('404 com a identidade do clã', () => {
 
   it('define o título da aba', () => {
     expect(metadata.title).toBe('Página não encontrada');
+  });
+  it('dá respiro ao card da 404 na mesma escala das páginas de leitura', () => {
+    const grupos = /^<div class="([^"]*)"><div class="([^"]*)">/.exec(html);
+    const respiro = classes(grupos?.[1]);
+    const card = classes(grupos?.[2]);
+    expect(RESPIRO.filter((c) => respiro.includes(c)).join(' ')).toBe('md:px-8 md:py-16 px-4 py-8');
+    expect(card).toEqual(expect.arrayContaining(['bg-card', 'mx-auto', 'max-w-190']));
+    expect(card.filter((c) => PADDING.test(c)).join(' ')).toBe('');
   });
 });

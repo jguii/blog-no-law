@@ -2,6 +2,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ReadingPage } from './reading-page';
 
+// Separa um atributo `class` em lista (lista vazia para `undefined`).
+function classes(valor: string | undefined): string[] {
+  return (valor ?? '').split(/\s+/).filter((c) => c !== '');
+}
+
+const RESPIRO = ['md:px-8', 'md:py-16', 'px-4', 'py-8'];
+const PADDING = /^(?:[a-z0-9]+:)*p[xytblrse]?-/;
+
 describe('ReadingPage (card de leitura do clã)', () => {
   const html = renderToStaticMarkup(
     <ReadingPage id="t" title="Título">
@@ -39,5 +47,17 @@ describe('ReadingPage (card de leitura do clã)', () => {
 
   it('renderiza os filhos dentro do corpo', () => {
     expect(html).toContain('<p>x</p>');
+  });
+  it('dá respiro ao card: 16px nas laterais e 32px em cima e embaixo no celular, 32px e 64px a partir de 768px', () => {
+    const grupo = /^<div class="([^"]*)"><article /.exec(html)?.[1];
+    const presentes = RESPIRO.filter((c) => classes(grupo).includes(c));
+    expect(presentes.join(' ')).toBe('md:px-8 md:py-16 px-4 py-8');
+  });
+
+  it('deixa o respiro fora do article: o card continua com até 760px', () => {
+    const abertura = /<article [^>]*>/.exec(html)?.[0] ?? '';
+    const doArticle = classes(/\sclass="([^"]*)"/.exec(abertura)?.[1]);
+    expect(doArticle).toEqual(expect.arrayContaining(['mx-auto', 'max-w-190']));
+    expect(doArticle.filter((c) => PADDING.test(c)).join(' ')).toBe('');
   });
 });
