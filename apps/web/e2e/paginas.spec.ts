@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
 
 // Cenários BDD: docs/bdd/paginas-institucionais.feature.md (tag @e2e). O nome de cada test() é o do
@@ -107,5 +107,62 @@ test('@e2e Páginas de leitura cabem no celular', async ({ page, isMobile }) => 
         LARGURA_MAXIMA_DO_CARD,
       );
     }
+  }
+});
+
+// Geometria do achado P1 da crítica do Impeccable: rodapé no meio da tela e card colado nas faixas e
+// nas bordas. O projeto `mobile` mede em 390x844 e o `chromium` na janela padrão do Desktop Chrome.
+const PAGINAS_CURTAS = [SOBRE.rota, REGRAS.rota, PRIVACIDADE.rota, '/nao-existe'];
+const TOLERANCIA = 1; // pixel, para o arredondamento de subpixel
+
+async function caixaDe(locator: Locator, nome: string) {
+  const caixa = await locator.boundingBox();
+  if (caixa === null) {
+    throw new Error(`Sem caixa na tela: ${nome}`);
+  }
+  return caixa;
+}
+
+test('@e2e Páginas curtas respiram entre as faixas, com o rodapé no pé da tela', async ({
+  page,
+  isMobile,
+}) => {
+  for (const rota of PAGINAS_CURTAS) {
+    if (isMobile) {
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    await page.goto(rota);
+
+    const header = await caixaDe(page.getByRole('banner'), `header em ${rota}`);
+    const card = await caixaDe(page.locator('#conteudo .bg-card').first(), `card em ${rota}`);
+    const rodape = await caixaDe(page.getByRole('contentinfo'), `rodapé em ${rota}`);
+    const { largura, altura } = await page.evaluate(() => ({
+      largura: window.innerWidth,
+      altura: window.innerHeight,
+    }));
+
+    const desktop = largura >= 768;
+    const lateral = desktop ? 32 : 16;
+    const vertical = desktop ? 64 : 32;
+
+    expect(
+      rodape.y + rodape.height,
+      `${rota}: rodapé no meio da tela (termina acima do pé da janela)`,
+    ).toBeGreaterThanOrEqual(altura - TOLERANCIA);
+    expect(
+      card.y - (header.y + header.height),
+      `${rota}: card colado no header`,
+    ).toBeGreaterThanOrEqual(vertical - TOLERANCIA);
+    expect(
+      rodape.y - (card.y + card.height),
+      `${rota}: card colado no rodapé`,
+    ).toBeGreaterThanOrEqual(vertical - TOLERANCIA);
+    expect(card.x, `${rota}: card encostado na borda esquerda`).toBeGreaterThanOrEqual(
+      lateral - TOLERANCIA,
+    );
+    expect(
+      largura - (card.x + card.width),
+      `${rota}: card encostado na borda direita`,
+    ).toBeGreaterThanOrEqual(lateral - TOLERANCIA);
   }
 });
