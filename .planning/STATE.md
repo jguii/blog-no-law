@@ -4,10 +4,10 @@ current_phase: 3
 current_phase_name: Login com Discord e controle de acesso
 status: planning
 stopped_at: Phase 02 complete, ready to plan Phase 3
-last_updated: "2026-11-29T15:13:23.183Z"
+last_updated: "2026-12-01T01:51:15.284Z"
 last_activity: 2026-11-29
 last_activity_desc: "Phase 02 shipped as PR #11"
-state_head: 59b84da0f7ea92a1757159b11606160b744fbd19
+state_head: 97409854b2c8324359c276c7253c034258606880
 progress:
   total_phases: 8
   completed_phases: 2
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-11-26)
 Phase: 3 — Login com Discord e controle de acesso
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-11-29 -- Phase 02 shipped as PR #11
+Last activity: 2026-11-30 - Completed quick task 261130-vdt: Corrigir a casca das páginas curtas
 
 Progress: [███░░░░░░░] 25%
 
@@ -78,6 +78,15 @@ Recent decisions affecting current work:
 ### Pending Todos
 
 - Texto definitivo do Sobre o clã, escrito pelo autor (D-12, backlog).
+- [Polimento, fim do milestone] Achados da crítica Impeccable de 2026-12-01 (`apps/web/.impeccable/critique/`, nota 25/36; o P1, casca das páginas curtas, foi corrigido na quick 261130-vdt):
+  - (P2) Maiúsculas da Yuji Boku confundem ("Regras" lê "Aegras", "O" vira "∂"); piora com títulos de posts na Fase 4. Decidir vendo as opções de fonte lado a lado no `/kit`.
+  - (P2) Botão de tema igual ao logo (mesmo dragão, sem rótulo visível nem tooltip); não é descobrível.
+  - (P2) Sobre curto (2 frases) e sem próximo passo: o caminho principal "Conheça o clã" termina num beco.
+  - (P3) Marca repetida 4x e slogan 2x na capa (mais o alt).
+  - (P3) Sombra e brilho do emblema sujam o pergaminho no tema claro.
+  - (Menor) Rodapé em outra grade (`sm:px-36`) e links do rodapé colados.
+  - (Menor) Hydration mismatch no `loading` do emblema (aviso em dev).
+  - (Menor, vindo da 261130-vdt) `/status` e `/kit` ganharam o rodapé no pé da tela, mas seguem sem respiro lateral próprio; `global-error.tsx` usa `py-12`, fora da escala `py-8 md:py-16`.
 
 ### Blockers/Concerns
 
@@ -95,6 +104,7 @@ Recent decisions affecting current work:
 |---|-------------|------|--------|-----------|
 | 261128-f8e | Atualizar o parágrafo da capa para o texto do autor (Somos a No Law ... resiste até os dias de hoje para além do GTA ...) | 2026-11-28 | 56ebf5a | [261128-f8e-atualizar-o-par-grafo-da-capa-para-somos](./quick/261128-f8e-atualizar-o-par-grafo-da-capa-para-somos/) |
 | 261129-gkj | Remover as duas pontas vermelhas de nuvem da borda inferior do emblema da capa (gap UAT 02 item 3) | 2026-11-29 | 1da9264 | [261129-gkj-remover-as-duas-pontas-vermelhas-de-nuve](./quick/261129-gkj-remover-as-duas-pontas-vermelhas-de-nuve/) |
+| 261130-vdt | Corrigir a casca das páginas curtas (P1 da crítica Impeccable): body min-h-dvh em coluna flex, main flex-1, respiro px-4 md:px-8 py-8 md:py-16 em volta dos cards de leitura e da 404; capa intacta | 2026-11-30 | 9740985 | [261130-vdt-corrigir-casca-das-paginas-curtas](./quick/261130-vdt-corrigir-casca-das-paginas-curtas/) |
 
 ## Deferred Items
 
