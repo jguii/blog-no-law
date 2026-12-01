@@ -31,6 +31,13 @@ function section(html: string, tag: 'header' | 'footer'): string {
   return start === -1 || end === -1 ? `(sem ${tag})` : html.slice(start, end + tag.length + 3);
 }
 
+// Classes da primeira tag de abertura de `tag` (lista vazia se a tag não tem `class`).
+function classesDe(html: string, tag: string): string[] {
+  const abertura = new RegExp(`<${tag}(?=[\\s>])[^>]*>`).exec(html)?.[0] ?? '';
+  const valor = /\sclass="([^"]*)"/.exec(abertura)?.[1] ?? '';
+  return valor.split(/\s+/).filter((c) => c !== '');
+}
+
 // Há um link com este destino e este texto visível? Booleano: o relatório TAP do RED fica curto.
 function hasLink(html: string, href: string, text: string): boolean {
   const anchors = html.match(/<a [^>]*>[^<]*<\/a>/g) ?? [];
@@ -58,7 +65,20 @@ describe('RootLayout: casca do clã', () => {
 
   it('tem um único <main id="conteudo"> com o filho da página', () => {
     expect((html.match(/<main/g) ?? []).length).toBe(1);
-    expect(html).toContain('<main id="conteudo"><p>conteudo-da-pagina</p></main>');
+    expect(html).toMatch(/<main id="conteudo"[^>]*><p>conteudo-da-pagina<\/p><\/main>/);
+  });
+
+  it('estica o body numa coluna flex com pelo menos a altura da janela', () => {
+    const presentes = ['flex', 'flex-col', 'min-h-dvh'].filter((c) =>
+      classesDe(html, 'body').includes(c),
+    );
+    expect(presentes.join(' ')).toBe('flex flex-col min-h-dvh');
+  });
+
+  it('faz o main crescer até o rodapé (flex-1) sem padding próprio, para a capa não se mexer', () => {
+    const classes = classesDe(html, 'main');
+    expect(classes.includes('flex-1')).toBe(true);
+    expect(classes.filter((c) => /^(?:[a-z0-9]+:)*p[xytblrse]?-/.test(c)).join(' ')).toBe('');
   });
 
   it('põe o header antes do <main> e o rodapé depois dele', () => {
