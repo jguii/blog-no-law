@@ -1,7 +1,7 @@
 # Funcionalidade: Páginas institucionais (Sobre o clã, Regras e Política de Privacidade)
 
 Escrita antes dos testes (BDD). Cada cenário traz a tag do teste que o implementa:
-`@unit` roda no Vitest (`apps/web/components/reading-page.test.tsx`, `apps/web/app/sobre/page.test.tsx`, `apps/web/app/regras/page.test.tsx` e `apps/web/app/privacidade/page.test.tsx`);
+`@unit` roda no Vitest (`apps/web/components/reading-page.test.tsx`, `apps/web/app/sobre/page.test.tsx`, `apps/web/app/regras/page.test.tsx` e `apps/web/app/privacidade/page.test.tsx`, `apps/web/app/layout.test.tsx` e `apps/web/app/not-found.test.tsx`);
 `@e2e` roda em `apps/web/e2e/paginas.spec.ts` (Playwright nos projetos `chromium` e `mobile`, com axe, WCAG 2.1 A/AA, nos dois temas), só na CI;
 `@manual` é conferido por uma pessoa (revisão do texto pelo autor e a lista longa das Regras em 320px).
 
@@ -50,3 +50,14 @@ Tags: `@e2e`
 - **Quando** abre `/sobre`, `/regras` e `/privacidade`
 - **Então** nenhuma delas rola na horizontal (`scrollWidth` não passa de `innerWidth`)
 - **E** no desktop o card de leitura tem no máximo 760px de largura
+
+## Cenário: Páginas curtas respiram entre as faixas, com o rodapé no pé da tela
+
+Tags: `@unit` `@e2e`
+
+- **Dado** que o visitante abre `/sobre`, `/regras`, `/privacidade` ou um endereço inexistente (`/nao-existe`, a 404 do clã)
+- **Quando** a página aparece no celular com a janela de 390px ou no desktop
+- **Então** o rodapé nunca termina acima do pé da janela: numa página curta ele fica no fim da tela, não no meio
+- **E** o card fica a pelo menos 32px do header e do rodapé no celular, e a 64px a partir de 768px
+- **E** o card fica a pelo menos 16px de cada borda da janela no celular, e a 32px a partir de 768px
+- **E** (`@unit`) o `main` não tem padding próprio, então a capa (`/`) continua com o respiro dela

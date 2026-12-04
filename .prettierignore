@@ -11,3 +11,6 @@ assets
 coverage
 playwright-report
 test-results
+
+# Estado local do Impeccable: o .gitignore aninhado dele já o tira do Git, mas o Prettier só lê o da raiz
+**/.impeccable
