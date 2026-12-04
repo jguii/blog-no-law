@@ -59,6 +59,10 @@ Fora desta fase: posts e fila de aprovação (Fase 4), diretório de membros e p
 - **D-27:** **O blog não guarda e-mail.** Pede ao Discord só o necessário e não copia e-mail para as tabelas do blog. Contas do Discord sem e-mail funcionam igual (confirmar no spike da fase).
 - **D-28:** **A página de Privacidade é atualizada nesta fase** para dizer o que o login usa do Discord (ID, @, apelido, avatar, cargos), para quê, e que dá para pedir a remoção a um admin. Mesmo tom do D-14 da Fase 2 (curta, simples, sem citar a LGPD, sem juridiquês). **Claude propõe o texto e o autor aprova** num checkpoint do plano.
 
+### Decididos no planejamento (2026-12-04, a partir das Open Questions do RESEARCH)
+- **D-29:** **Auth no dev e no E2E usa o container do GoTrue** (`supabase/gotrue:v2.199.0`, digest fixado) com um Discord falso (`GOTRUE_EXTERNAL_DISCORD_URL`), reaproveitando o `supabase/postgres` da CI e um proxy de prefixo `/auth/v1`, **no lugar do Supabase CLI** previsto no CLAUDE.md. O desvio fica registrado no plano e no CLAUDE.md.
+- **D-30:** **Cookie de sessão válido com a API dormindo (cold start):** o header mostra a pessoa **logada só com avatar/nome do cookie e o item "Sair"**, sem "Meu perfil" nem "Papéis", e sem supor papel ou permissão. Cookie ausente ou inválido continua sendo estado deslogado. Refina a regra do UI-SPEC "falha ao ler a sessão ⇒ deslogado", que passa a valer só para sessão inválida.
+
 ### Claude's Discretion
 - Avatar: preferir o avatar do servidor quando existir, senão o global, senão o padrão do Discord (mesma regra do nome, D-17).
 - Nomes exatos de rotas além de `/membros/@usuario` e do painel, de tabelas, colunas e variáveis de ambiente.
