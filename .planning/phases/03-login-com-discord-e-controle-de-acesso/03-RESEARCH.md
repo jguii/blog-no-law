@@ -555,24 +555,31 @@ Na CI (Linux nativo) use `--network host` e `127.0.0.1` para o DB e para o Disco
 | A11 | Plano Free do Supabase não oferece `sessions.timebox`/`inactivity_timeout` | D-25 | Nada a configurar; D-25 ("até sair") é o comportamento padrão |
 | A12 | O texto da Privacidade com a frase "e fica só no serviço de login" é aceitável para o autor | Pitfall 12 | Autor aprova no checkpoint do D-28 |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+Todas as perguntas abaixo foram resolvidas antes do planejamento ou dentro dos planos; cada uma traz a linha **Resolução** com a decisão e o plano que a executa.
 
 1. **Estado do header quando o cookie é válido e a API está dormindo**
    - What we know: UI-SPEC diz "Falha ao ler a sessão ⇒ estado deslogado (nunca finge sessão nem permissão)"; o cold start leva ~1 min.
    - What's unclear: se "falha ao ler a sessão" inclui "API fora".
    - Recommendation: separar os dois casos. Cookie inválido/ausente ⇒ deslogado. Cookie válido + API fora ⇒ logado só com avatar/nome do cookie e o item "Sair"; sem "Meu perfil" nem "Papéis". Assim o usuário não "perde o login" a cada cold start. Levar ao autor como decisão pequena.
+   - **Resolução (RESOLVED):** decidido pelo autor como D-30 no 03-CONTEXT.md (cookie válido com a API dormindo mostra a pessoa logada só com o nome, o avatar e "Sair"). Implementado no 03-10 (Task 2, `resolverSessao` e `GET /api/sessao`).
 2. **E2E: container do GoTrue vs. Supabase CLI**
    - What we know: o container + Discord falso foi provado de ponta a ponta; o CLAUDE.md e o CONTEXT citam o CLI 3.5.0.
    - What's unclear: se o `config.toml` do CLI expõe `url`/`email_optional` do Discord.
    - Recommendation: seguir com o container (rápido, reaproveita o `supabase/postgres` do job, digest fixado) e registrar o desvio do CLAUDE.md numa nota do plano; se o autor preferir o CLI, o spike é de 30 min.
+   - **Resolução (RESOLVED):** decidido pelo autor como D-29 no 03-CONTEXT.md (container do GoTrue + Discord falso, sem o Supabase CLI). Implementado no 03-03, que também registra o desvio no `.claude/CLAUDE.md` e no `.planning/research/STACK.md`.
 3. **Aviso de e-mail na Privacidade (D-27/D-28)**
    - What we know: o Supabase guarda o e-mail em `auth.users`; o blog não o copia; o Sentry está com `dataCollection` zerado (sem `setUser`, conferido em `apps/api/src/instrument.ts` e nos arquivos do web).
    - What's unclear: se o autor quer a frase honesta "fica só no serviço de login".
    - Recommendation: propor no checkpoint do D-28; o item 5 da lista ("avisos de erro sem dados pessoais") continua verdadeiro **desde que** a fase não chame `Sentry.setUser`.
+   - **Resolução (RESOLVED):** a frase honesta ("fica só no serviço de login: não aparece no blog e não é usado para nada") vai ao autor no checkpoint `checkpoint:decision` do 03-05 (Task 1, D-28), junto com a Assumption A12; a condição do Sentry vira a guarda `scripts/privacidade-guard.test.mjs` no mesmo plano (nenhum `setUser`, nenhum `sendDefaultPii: true`).
 4. **Quantos IDs no `BOOTSTRAP_ADMIN_DISCORD_IDS`**
    - Com a regra do D-09 só o primeiro a logar vira admin. Se o autor listar dois IDs esperando dois admins, o segundo precisa ser promovido pelo painel. Documentar no runbook; não muda o código.
+   - **Resolução (RESOLVED):** sem mudança de código. O 03-04 grava em `docs/runbooks/discord.md` que a variável só promove enquanto não há admin (com vários IDs, só quem entrar primeiro vira admin; os outros são promovidos pelo painel do 03-14), e o 03-06 implementa a regra do D-09 sob o advisory lock.
 5. **Cache do perfil público**
    - Renderização dinâmica agora (simples e sempre fresca); `revalidate` por tempo só se o custo da API acordando incomodar. A Fase 6 decide com o spike de Cache Components.
+   - **Resolução (RESOLVED):** renderização dinâmica nesta fase: o 03-13 busca o perfil com `callApi` (`cache: 'no-store'`) a cada visita; `revalidate` por tempo fica fora do escopo da fase e é decidido na Fase 6, junto com o spike de Cache Components.
 
 ## Environment Availability
 
