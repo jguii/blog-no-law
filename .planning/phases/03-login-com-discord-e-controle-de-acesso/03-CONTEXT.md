@@ -63,6 +63,9 @@ Fora desta fase: posts e fila de aprovação (Fase 4), diretório de membros e p
 - **D-29:** **Auth no dev e no E2E usa o container do GoTrue** (`supabase/gotrue:v2.199.0`, digest fixado) com um Discord falso (`GOTRUE_EXTERNAL_DISCORD_URL`), reaproveitando o `supabase/postgres` da CI e um proxy de prefixo `/auth/v1`, **no lugar do Supabase CLI** previsto no CLAUDE.md. O desvio fica registrado no plano e no CLAUDE.md.
 - **D-30:** **Cookie de sessão válido com a API dormindo (cold start):** o header mostra a pessoa **logada só com avatar/nome do cookie e o item "Sair"**, sem "Meu perfil" nem "Papéis", e sem supor papel ou permissão. Cookie ausente ou inválido continua sendo estado deslogado. Refina a regra do UI-SPEC "falha ao ler a sessão ⇒ deslogado", que passa a valer só para sessão inválida.
 
+- **D-31:** **Critério 3 do ROADMAP ("qualquer ação de escrita convida a entrar com Discord"):** a Fase 3 entrega a **peça pronta**: uma regra reutilizável e testada (unitário) que leva o visitante sem sessão a `/entrar?next=<página atual>` (só caminhos internos, mesma validação do D-23) ao tentar escrever, mais o "Entrar com Discord" do header. O **E2E de uma ação de escrita real fica adiado para as Fases 4 (posts) e 7 (comentários e reações)**, que criam os botões de escrever; a Fase 3 não tem superfície de escrita pública.
+- **D-32:** **Exceção de tamanho aceita pelo autor:** planos com 10 a 14 arquivos em `files_modified` são aceitos nesta fase (cada fatia vertical atravessa todas as camadas e boa parte dos arquivos são testes ao lado do código). O limite de bloqueio (15) continua valendo.
+
 ### Claude's Discretion
 - Avatar: preferir o avatar do servidor quando existir, senão o global, senão o padrão do Discord (mesma regra do nome, D-17).
 - Nomes exatos de rotas além de `/membros/@usuario` e do painel, de tabelas, colunas e variáveis de ambiente.
