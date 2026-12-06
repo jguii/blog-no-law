@@ -132,7 +132,40 @@ Plans:
   3. Visitante sem login navega por todas as páginas públicas, e qualquer ação de escrita o convida a entrar com Discord. A API recusa chamadas sem token, com token expirado ou forjado, ou com algoritmo, issuer ou audience errados.
   4. Admin promove e rebaixa usuários entre membro, moderador e admin num painel do blog. Remover o último admin é bloqueado com mensagem clara. As permissões vêm do banco do blog, nunca do token.
   5. Os cenários BDD de login, logout, gate de membro e painel de papéis rodam como E2E na CI (com Discord simulado) e passam, junto com testes negativos de JWT. O login funciona em produção com o Discord real.
-**Plans**: TBD
+**Plans**: 16 plans
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — Pacotes aprovados e o guard global de JWT do Supabase (JWKS ES256) com a matriz negativa de SEC-01
+- [ ] 03-02-PLAN.md — Modelo de identidade no banco: RLS, histórico só de inserção, último admin protegido e contratos compartilhados
+- [ ] 03-04-PLAN.md — Discord e Supabase de produção configurados pelo autor, spike do bot e runbooks
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-03-PLAN.md — Harness de E2E do D-29: GoTrue real, Discord falso e proxy, ligados ao Playwright e à CI
+- [ ] 03-06-PLAN.md — Sessão na API: `POST /me/sessao` e `GET /me`, conferência do cargo com o bot e perfil just-in-time
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-05-PLAN.md — Política de Privacidade para o login com Discord, com o checkpoint do texto (D-28)
+- [ ] 03-07-PLAN.md — Papéis na API: guard de admin, rotas do painel, último admin, histórico e limite por pessoa
+- [ ] 03-09-PLAN.md — Login no web: `/entrar`, início do OAuth, callback com PKCE e cookies httpOnly
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-08-PLAN.md — Sincronização com o Discord: rotina diária, Ressincronizar e escolha de insígnias na API
+- [ ] 03-10-PLAN.md — Conta no header: menu, sair só deste aparelho, avatar e a sessão visível com a API dormindo (D-30)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-11-PLAN.md — Conta no menu ☰ e os avisos de sessão (membro, papel, não-membro, Discord fora, saiu)
+- [ ] 03-12-PLAN.md — Tela de espera do login com a API acordando, `proxy.ts` que renova a sessão e noindex das rotas de conta
+- [ ] 03-13-PLAN.md — Perfil público `/membros/@usuario` com insígnias na cor do cargo legível nos dois temas
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-14-PLAN.md — Painel de papéis: lista de pessoas, diálogo Gerenciar, bloqueio de publicação e último admin
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 03-15-PLAN.md — Painel: abas Insígnias e Histórico e o botão Ressincronizar
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 03-16-PLAN.md — Verificações de produção, PR, merge, migration pelo pipeline e login real do autor
 **UI hint**: yes
 
 ### Phase 4: Publicar e moderar posts
