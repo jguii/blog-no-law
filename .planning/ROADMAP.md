@@ -132,12 +132,12 @@ Plans:
   3. Visitante sem login navega por todas as páginas públicas, e qualquer ação de escrita o convida a entrar com Discord. A API recusa chamadas sem token, com token expirado ou forjado, ou com algoritmo, issuer ou audience errados.
   4. Admin promove e rebaixa usuários entre membro, moderador e admin num painel do blog. Remover o último admin é bloqueado com mensagem clara. As permissões vêm do banco do blog, nunca do token.
   5. Os cenários BDD de login, logout, gate de membro e painel de papéis rodam como E2E na CI (com Discord simulado) e passam, junto com testes negativos de JWT. O login funciona em produção com o Discord real.
-**Plans**: 25 plans
+**Plans**: 2/25 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 03-01-PLAN.md — Pacotes aprovados e o guard global de JWT do Supabase (JWKS ES256), com o 401 sem token de SEC-01
-- [ ] 03-02-PLAN.md — Modelo de identidade no banco: RLS, histórico só de inserção, último admin protegido e contratos compartilhados
+- [x] 03-01-PLAN.md — Pacotes aprovados e o guard global de JWT do Supabase (JWKS ES256), com o 401 sem token de SEC-01
+- [x] 03-02-PLAN.md — Modelo de identidade no banco: RLS, histórico só de inserção, último admin protegido e contratos compartilhados
 - [ ] 03-04-PLAN.md — Discord e Supabase de produção configurados pelo autor, spike do bot e runbooks
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -291,7 +291,7 @@ As fases rodam em ordem numérica: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. 
 |-------|----------------|--------|-----------|
 | 1. Esqueleto no ar com testes e CI | 14/14 | Complete    | 2026-11-26 |
 | 2. Identidade visual No Law | 14/14 | Complete    | 2026-11-29 |
-| 3. Login com Discord e controle de acesso | 0/TBD | Not started | - |
+| 3. Login com Discord e controle de acesso | 2/25 | In Progress | - |
 | 4. Publicar e moderar posts | 0/TBD | Not started | - |
 | 5. Imagens e YouTube nos posts | 0/TBD | Not started | - |
 | 6. Explorar, perfis e acervo | 0/TBD | Not started | - |
