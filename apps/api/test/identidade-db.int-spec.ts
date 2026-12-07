@@ -1,3 +1,5 @@
+import { PAPEIS } from '@blog/shared/auth';
+import { HANDLE_PATTERN } from '@blog/shared/perfil';
 import pg from 'pg';
 import { afterAll, describe, expect, inject, it } from 'vitest';
 
@@ -350,6 +352,32 @@ describe('invariantes de identidade no Postgres real', () => {
           },
         ],
       });
+    });
+  });
+
+  describe('contrato compartilhado preso aos CHECKs (SDD)', () => {
+    async function definicao(constraint: string): Promise<string> {
+      const client = await conectar(inject('adminDbUrl'));
+      try {
+        const result = await client.query(
+          `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+            WHERE conrelid = 'public.profiles'::regclass AND conname = $1`,
+          [constraint],
+        );
+        return result.rows[0]?.def as string;
+      } finally {
+        await client.end();
+      }
+    }
+
+    it('o CHECK do handle contém o HANDLE_PATTERN de @blog/shared/perfil', async () => {
+      expect(await definicao('profiles_handle_check')).toContain(HANDLE_PATTERN);
+    });
+
+    it('o CHECK do role contém exatamente os valores de PAPEIS de @blog/shared/auth', async () => {
+      const def = await definicao('profiles_role_check');
+      for (const papel of PAPEIS) expect(def).toContain(`'${papel}'`);
+      expect(def.match(/'[a-z_]+'::text/g)).toHaveLength(PAPEIS.length);
     });
   });
 });
