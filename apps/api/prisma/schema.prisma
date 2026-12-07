@@ -15,3 +15,86 @@ model Heartbeat {
 
   @@map("heartbeat")
 }
+
+// Contexto Identidade (migration 20261205120000_identidade). Os CHECKs (snowflake, handle, papel,
+// tipos do histórico) e os triggers (último admin, histórico só de inserção) vivem no SQL: o Prisma
+// não os modela. `role` é String de propósito: `membro` nunca é papel (D-05, D-07).
+// Nenhuma coluna de e-mail (D-27).
+model Profile {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authUserId        String    @unique @map("auth_user_id") @db.Uuid
+  discordId         String    @unique @map("discord_id")
+  handle            String    @unique
+  displayName       String    @map("display_name")
+  avatarGuildHash   String?   @map("avatar_guild_hash")
+  avatarUserHash    String?   @map("avatar_user_hash")
+  role              String    @default("none")
+  clanMember        Boolean   @default(false) @map("clan_member")
+  publishBlocked    Boolean   @default(false) @map("publish_blocked")
+  discordRoleIds    String[]  @default([]) @map("discord_role_ids")
+  lastCheckedAt     DateTime? @map("last_checked_at") @db.Timestamptz(6)
+  lastCheckFailedAt DateTime? @map("last_check_failed_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  retiredHandles  ProfileHandle[]
+  actedChanges    RoleChange[]    @relation("RoleChangeActor")
+  receivedChanges RoleChange[]    @relation("RoleChangeTarget")
+
+  @@index([role], map: "profiles_role_idx")
+  @@map("profiles")
+}
+
+// Handles antigos: viram links que redirecionam para o perfil atual (D-20).
+model ProfileHandle {
+  handle    String   @id
+  profileId String   @map("profile_id") @db.Uuid
+  retiredAt DateTime @default(now()) @map("retired_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@map("profile_handles")
+}
+
+// Cache dos cargos do servidor do Discord. Cargo novo nasce oculto (D-15).
+model DiscordRole {
+  id           String   @id
+  name         String
+  colorPrimary Int      @default(0) @map("color_primary")
+  position     Int
+  managed      Boolean  @default(false)
+  showBadge    Boolean  @default(false) @map("show_badge")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("discord_roles")
+}
+
+// Histórico de papéis: só de inserção, garantido por grants e triggers (D-11).
+model RoleChange {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  occurredAt      DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  actorProfileId  String?  @map("actor_profile_id") @db.Uuid
+  actorKind       String   @map("actor_kind")
+  targetProfileId String   @map("target_profile_id") @db.Uuid
+  kind            String
+  fromValue       String?  @map("from_value")
+  toValue         String   @map("to_value")
+
+  actor  Profile? @relation("RoleChangeActor", fields: [actorProfileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  target Profile  @relation("RoleChangeTarget", fields: [targetProfileId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([occurredAt(sort: Desc)], map: "role_changes_occurred_at_idx")
+  @@index([targetProfileId], map: "role_changes_target_profile_id_idx")
+  @@map("role_changes")
+}
+
+// Linha única (CHECK id = 1) com as marcas da conferência geral.
+model SyncState {
+  id                    Int       @id @default(1) @db.SmallInt
+  lastFullSyncAt        DateTime? @map("last_full_sync_at") @db.Timestamptz(6)
+  lastFullSyncStartedAt DateTime? @map("last_full_sync_started_at") @db.Timestamptz(6)
+  lastFullSyncEndedAt   DateTime? @map("last_full_sync_ended_at") @db.Timestamptz(6)
+  lastRolesSyncAt       DateTime? @map("last_roles_sync_at") @db.Timestamptz(6)
+
+  @@map("sync_state")
+}
