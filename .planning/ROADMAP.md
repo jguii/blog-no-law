@@ -132,7 +132,7 @@ Plans:
   3. Visitante sem login navega por todas as páginas públicas, e qualquer ação de escrita o convida a entrar com Discord. A API recusa chamadas sem token, com token expirado ou forjado, ou com algoritmo, issuer ou audience errados.
   4. Admin promove e rebaixa usuários entre membro, moderador e admin num painel do blog. Remover o último admin é bloqueado com mensagem clara. As permissões vêm do banco do blog, nunca do token.
   5. Os cenários BDD de login, logout, gate de membro e painel de papéis rodam como E2E na CI (com Discord simulado) e passam, junto com testes negativos de JWT. O login funciona em produção com o Discord real.
-**Plans**: 2/25 plans executed
+**Plans**: 3/25 plans executed
 
 Plans:
 **Wave 1**
@@ -143,7 +143,7 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 03-03-PLAN.md — Harness de E2E do D-29: GoTrue real, Discord falso e proxy, ligados ao Playwright e à CI
 - [ ] 03-06-PLAN.md — Sessão na API: `POST /me/sessao` e `GET /me`, conferência do cargo com o bot e perfil just-in-time
-- [ ] 03-17-PLAN.md — Matriz negativa de JWT (SEC-01), produção sem configuração de auth falha fechada e o BDD `api-jwt`
+- [x] 03-17-PLAN.md — Matriz negativa de JWT (SEC-01), produção sem configuração de auth falha fechada e o BDD `api-jwt`
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 03-05-PLAN.md — Política de Privacidade para o login com Discord, com o checkpoint do texto (D-28)
@@ -291,7 +291,7 @@ As fases rodam em ordem numérica: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. 
 |-------|----------------|--------|-----------|
 | 1. Esqueleto no ar com testes e CI | 14/14 | Complete    | 2026-11-26 |
 | 2. Identidade visual No Law | 14/14 | Complete    | 2026-11-29 |
-| 3. Login com Discord e controle de acesso | 2/25 | In Progress | - |
+| 3. Login com Discord e controle de acesso | 3/25 | In Progress | - |
 | 4. Publicar e moderar posts | 0/TBD | Not started | - |
 | 5. Imagens e YouTube nos posts | 0/TBD | Not started | - |
 | 6. Explorar, perfis e acervo | 0/TBD | Not started | - |
