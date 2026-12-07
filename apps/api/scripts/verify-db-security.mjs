@@ -18,7 +18,15 @@ import pg from 'pg';
 
 const MIN_MAJOR = 17;
 const SUPABASE_ROLES = ['anon', 'authenticated', 'service_role'];
-const PROTECTED_TABLES = ['heartbeat', '_prisma_migrations'];
+const PROTECTED_TABLES = [
+  'heartbeat',
+  '_prisma_migrations',
+  'profiles',
+  'profile_handles',
+  'discord_roles',
+  'role_changes',
+  'sync_state',
+];
 const HEARTBEAT_MAX_AGE_SECONDS = 2 * 60 * 60;
 const asApp = process.argv.includes('--as-app');
 const heartbeatFresh = process.argv.includes('--heartbeat-fresh');
@@ -136,6 +144,18 @@ async function verifyAdmin(admin) {
     );
     const granted = result.rows.map((row) => `${row.role} ${row.priv} em ${row.tbl}`);
     return granted.length === 0 ? true : granted.join(', ');
+  });
+
+  // D-11: o histórico de papéis é só de inserção, então o app_api nunca pode mudá-lo nem esvaziá-lo.
+  await check('app_api_role_changes_append_only', async () => {
+    const result = await admin.query(
+      `SELECT p.priv
+         FROM unnest(ARRAY['UPDATE', 'DELETE', 'TRUNCATE']) AS p(priv)
+        WHERE has_table_privilege('app_api', 'public.role_changes', p.priv)`,
+    );
+    return result.rows.length === 0
+      ? true
+      : `app_api tem ${result.rows.map((row) => row.priv).join(',')} em role_changes`;
   });
 
   await verifyAnonSelect(admin);

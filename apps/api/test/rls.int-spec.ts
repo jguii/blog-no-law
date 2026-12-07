@@ -30,7 +30,93 @@ function maintenanceUrl(adminDbUrl: string): string {
   return url.toString();
 }
 
+// Tabelas do contexto Identidade (fase 3): nascem com RLS, sem acesso para os papéis do Supabase.
+const IDENTITY_TABLES = [
+  'profiles',
+  'profile_handles',
+  'discord_roles',
+  'role_changes',
+  'sync_state',
+] as const;
+
 describe('RLS e papéis do banco (SEC-04)', () => {
+  describe('tabelas de identidade (SEC-01, AUTH-05, AUTH-06)', () => {
+    const cases = ['anon', 'authenticated'].flatMap((role) =>
+      IDENTITY_TABLES.map((table) => [role, table] as const),
+    );
+
+    it.each(cases)('como %s, SELECT em %s falha com 42501', async (role, table) => {
+      const state = await withClient(inject('adminDbUrl'), async (client) => {
+        await client.query('BEGIN');
+        try {
+          await client.query(`SET LOCAL ROLE ${role}`);
+          const who = await client.query('SELECT current_user AS name');
+          expect(who.rows[0].name).toBe(role);
+          return await sqlState(client.query(`SELECT * FROM ${table}`));
+        } finally {
+          await client.query('ROLLBACK');
+        }
+      });
+      expect(state).toBe('42501');
+    });
+
+    it('anon, authenticated e service_role não têm nenhum privilégio nas tabelas de identidade', async () => {
+      const result = await withClient(inject('adminDbUrl'), (client) =>
+        client.query(
+          `SELECT r.role, p.priv, t.tbl
+             FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) AS r(role),
+                  unnest($1::text[]) AS t(tbl),
+                  unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS p(priv)
+            WHERE has_table_privilege(r.role, 'public.' || t.tbl, p.priv)`,
+          [IDENTITY_TABLES],
+        ),
+      );
+      const granted = result.rows.map((row) => `${row.role} ${row.priv} em ${row.tbl}`);
+      expect(granted.join(', ')).toBe('');
+    });
+
+    it('como app_api, grava e lê um perfil e uma linha de histórico (rollback ao final)', async () => {
+      const found = await withClient(inject('appApiUrl'), async (client) => {
+        await client.query('BEGIN');
+        try {
+          const profile = await client.query(
+            `INSERT INTO profiles (auth_user_id, discord_id, handle, display_name)
+             VALUES (gen_random_uuid(), '777000111222333444', 'tracer_user', 'Tracer')
+             RETURNING id, role, clan_member, publish_blocked`,
+          );
+          const row = profile.rows[0];
+          await client.query(
+            `INSERT INTO role_changes (actor_kind, target_profile_id, kind, to_value)
+             VALUES ('bootstrap', $1, 'role', 'none')`,
+            [row.id],
+          );
+          const profiles = await client.query('SELECT handle FROM profiles');
+          const changes = await client.query('SELECT kind FROM role_changes');
+          return {
+            defaults: `${row.role}/${row.clan_member}/${row.publish_blocked}`,
+            profiles: profiles.rows.map((r) => r.handle).join(','),
+            changes: changes.rows.map((r) => r.kind).join(','),
+          };
+        } finally {
+          await client.query('ROLLBACK');
+        }
+      });
+      expect(found).toEqual({
+        defaults: 'none/false/false',
+        profiles: 'tracer_user',
+        changes: 'role',
+      });
+    });
+
+    it('como app_api, sync_state tem exatamente a linha semente', async () => {
+      const total = await withClient(inject('appApiUrl'), async (client) => {
+        const result = await client.query('SELECT count(*)::int AS total FROM sync_state');
+        return result.rows[0].total;
+      });
+      expect(total).toBe(1);
+    });
+  });
+
   describe('acesso pela Data API (papéis anon e authenticated)', () => {
     it.each(['anon', 'authenticated'])(
       'como %s, SELECT em heartbeat falha com 42501',
