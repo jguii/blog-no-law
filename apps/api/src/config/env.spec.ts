@@ -244,6 +244,11 @@ describe('loadEnv', () => {
     const env = loadEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://app_api.ref:pw@pooler.example.com:5432/postgres',
+      SUPABASE_URL: 'https://ref.supabase.co',
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x',
+      DISCORD_BOT_TOKEN: 'bot-token',
+      DISCORD_GUILD_ID: '111111111111111111',
+      DISCORD_MEMBER_ROLE_IDS: '222222222222222222',
     });
 
     expect(env.NODE_ENV).toBe('production');

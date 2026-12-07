@@ -77,7 +77,7 @@ export const envSchema = z
     ),
     SENTRY_DSN: z.preprocess(emptyToUndefined, z.url().optional()),
     SENTRY_ENVIRONMENT: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
-    // Login com Discord (fase 3). A checagem de produção dessas chaves é do plano 03-17.
+    // Login com Discord (fase 3). Em produção essas chaves são obrigatórias (superRefine abaixo).
     SUPABASE_URL: z.preprocess(
       emptyToUndefined,
       z
@@ -95,11 +95,33 @@ export const envSchema = z
     DISCORD_SYNC_ENABLED: z.preprocess(emptyToUndefined, z.stringbool().default(true)),
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV === 'production' && env.DATABASE_URL === undefined) {
+    if (env.NODE_ENV !== 'production') {
+      return;
+    }
+    // Produção falha fechada (SEC-01, D-01): sem auth e sem bot configurados a API não sobe.
+    // BOOTSTRAP_ADMIN_DISCORD_IDS fica de fora: só vale enquanto não existe admin (D-09).
+    const obrigatorias = {
+      DATABASE_URL: env.DATABASE_URL,
+      SUPABASE_URL: env.SUPABASE_URL,
+      SUPABASE_PUBLISHABLE_KEY: env.SUPABASE_PUBLISHABLE_KEY,
+      DISCORD_BOT_TOKEN: env.DISCORD_BOT_TOKEN,
+      DISCORD_GUILD_ID: env.DISCORD_GUILD_ID,
+      DISCORD_MEMBER_ROLE_IDS: env.DISCORD_MEMBER_ROLE_IDS.length === 0 ? undefined : true,
+    };
+    for (const [chave, valor] of Object.entries(obrigatorias)) {
+      if (valor === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [chave],
+          message: 'obrigatória quando NODE_ENV=production',
+        });
+      }
+    }
+    if (env.SUPABASE_URL !== undefined && !env.SUPABASE_URL.startsWith('https:')) {
       ctx.addIssue({
         code: 'custom',
-        path: ['DATABASE_URL'],
-        message: 'obrigatória quando NODE_ENV=production',
+        path: ['SUPABASE_URL'],
+        message: 'deve usar https: quando NODE_ENV=production',
       });
     }
   });
