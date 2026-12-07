@@ -4,12 +4,14 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
+import { Public } from '../src/auth/decorators.js';
 import { loadEnv } from '../src/config/env.js';
 
 const ALLOWED_ORIGIN = 'https://blog-no-law.vercel.app';
 const FOREIGN_ORIGIN = 'https://evil.example.com';
 
 // Rota só dos testes: devolve o IP que o Express calculou com `trust proxy`.
+@Public()
 @Controller('__probe')
 class IpProbeController {
   @Get('ip')

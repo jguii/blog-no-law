@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Writable } from 'node:stream';
 import { Module, type DynamicModule, type Provider } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { TerminusModule } from '@nestjs/terminus';
+import type { JWTVerifyGetKey } from 'jose';
 import { LoggerModule } from 'nestjs-pino';
+import { AuthGuard } from './auth/auth.guard.js';
+import { JWT_KEY_RESOLVER, remoteResolver } from './auth/jwt-verifier.js';
 import { APP_ENV, type AppEnv } from './config/env.js';
 import { DebugController } from './debug/debug.controller.js';
 import { DatabaseHealthIndicator } from './health/database.indicator.js';
@@ -22,6 +25,8 @@ import {
 export type AppModuleOptions = {
   // Só para testes: para onde o pino escreve (o padrão é o stdout).
   logDestination?: Writable;
+  // Só para testes: troca o JWKS remoto do Supabase por um JWKS local (chave gerada no teste).
+  keyResolver?: JWTVerifyGetKey;
 };
 
 // Aceita só ids curtos e sem espaço: o valor vai para o log e para um header de resposta.
@@ -37,6 +42,10 @@ const REDACT_PATHS = [
   '*.password',
   '*.secret',
   '*.connectionString',
+  // Tokens da sessão do Supabase: o código nunca loga esses objetos, a redação é defesa extra.
+  '*.access_token',
+  '*.refresh_token',
+  '*.provider_token',
 ];
 
 function resolveRequestId(req: IncomingMessage, res: ServerResponse): string {
@@ -83,6 +92,15 @@ export class AppModule {
       controllers: [StatusController, HealthController, DebugController],
       providers: [
         { provide: APP_ENV, useValue: env },
+        {
+          provide: JWT_KEY_RESOLVER,
+          useValue:
+            options.keyResolver ??
+            (env.SUPABASE_URL === undefined ? null : remoteResolver(env.SUPABASE_URL)),
+        },
+        // Primeiro guard global: tudo que não é @Public() exige JWT (SEC-01). Os próximos
+        // guards (papéis, throttle por sub) entram depois deste.
+        { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: SentryGlobalFilter },
         StatusService,
         DatabaseHealthIndicator,

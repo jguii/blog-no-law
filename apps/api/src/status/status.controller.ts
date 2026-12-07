@@ -5,8 +5,10 @@ import {
   type StatusQueryParsed,
   type StatusResponse,
 } from '@blog/shared/status';
+import { Public } from '../auth/decorators.js';
 import { StatusService } from './status.service.js';
 
+@Public()
 @Controller()
 export class StatusController {
   constructor(private readonly status: StatusService) {}

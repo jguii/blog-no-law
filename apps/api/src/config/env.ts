@@ -33,6 +33,22 @@ const corsOrigins = z
     ),
   );
 
+// Snowflake do Discord: inteiro decimal de 17 a 20 dígitos. A mensagem nunca ecoa o valor.
+const SNOWFLAKE_PATTERN = /^\d{17,20}$/;
+const snowflake = z.string().regex(SNOWFLAKE_PATTERN, 'deve ser um snowflake do Discord');
+
+// Lista de snowflakes separada por vírgula (D-01, D-09): apara cada item, ignora vazios.
+const snowflakeList = z
+  .string()
+  .default('')
+  .transform((raw) =>
+    raw
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0),
+  )
+  .pipe(z.array(snowflake));
+
 export const envSchema = z
   .object({
     // Toda chave passa por emptyToUndefined (WR-01): vazio cai no default ou em "ausente",
@@ -61,6 +77,22 @@ export const envSchema = z
     ),
     SENTRY_DSN: z.preprocess(emptyToUndefined, z.url().optional()),
     SENTRY_ENVIRONMENT: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+    // Login com Discord (fase 3). A checagem de produção dessas chaves é do plano 03-17.
+    SUPABASE_URL: z.preprocess(
+      emptyToUndefined,
+      z
+        .url({ protocol: /^https?$/ })
+        .refine((url) => !url.endsWith('/'), 'não pode terminar com barra')
+        .optional(),
+    ),
+    SUPABASE_PUBLISHABLE_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+    DISCORD_BOT_TOKEN: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+    DISCORD_GUILD_ID: z.preprocess(emptyToUndefined, snowflake.optional()),
+    // Cargos que fazem do usuário membro do clã (D-01) e donos do primeiro admin (D-09).
+    DISCORD_MEMBER_ROLE_IDS: z.preprocess(emptyToUndefined, snowflakeList),
+    BOOTSTRAP_ADMIN_DISCORD_IDS: z.preprocess(emptyToUndefined, snowflakeList),
+    DISCORD_API_BASE: z.preprocess(emptyToUndefined, z.url().default('https://discord.com/api')),
+    DISCORD_SYNC_ENABLED: z.preprocess(emptyToUndefined, z.stringbool().default(true)),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.DATABASE_URL === undefined) {
