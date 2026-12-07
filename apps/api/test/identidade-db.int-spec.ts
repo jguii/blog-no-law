@@ -151,8 +151,10 @@ describe('invariantes de identidade no Postgres real', () => {
 
     it('corrida: duas transações rebaixando os dois últimos admins terminam com um admin e uma falha ultimo_admin', async () => {
       const dono = await conectar(inject('adminDbUrl'));
-      const primeira = await conectar(inject('appApiUrl'));
-      const segunda = await conectar(inject('appApiUrl'));
+      // Duas conexões distintas: é o que faz as transações realmente concorrerem.
+      const primeira = new pg.Client({ connectionString: inject('appApiUrl') });
+      const segunda = new pg.Client({ connectionString: inject('appApiUrl') });
+      await Promise.all([primeira.connect(), segunda.connect()]);
       try {
         const a = await inserirPerfil(dono, { handle: 'corrida_a', role: 'admin' });
         const b = await inserirPerfil(dono, { handle: 'corrida_b', role: 'admin' });
