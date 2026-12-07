@@ -177,10 +177,78 @@ describe('loadEnv', () => {
     });
   });
 
+  describe('produção exige a configuração de auth e do bot (D-01, D-09, T-03-56)', () => {
+    const PROD_COMPLETA: Record<string, string> = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://app_api.ref:pw-secreta@pooler.example.com:5432/postgres',
+      SUPABASE_URL: 'https://ref.supabase.co',
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_valor-secreto',
+      DISCORD_BOT_TOKEN: 'bot-token-secreto',
+      DISCORD_GUILD_ID: '111111111111111111',
+      DISCORD_MEMBER_ROLE_IDS: '222222222222222222',
+    };
+
+    function semChave(chave: string): Record<string, string> {
+      const { [chave]: _removida, ...resto } = PROD_COMPLETA;
+      return resto;
+    }
+
+    it('aceita produção com tudo configurado e sem BOOTSTRAP_ADMIN_DISCORD_IDS', () => {
+      const env = loadEnv(PROD_COMPLETA);
+
+      expect(env.SUPABASE_URL).toBe('https://ref.supabase.co');
+      expect(env.BOOTSTRAP_ADMIN_DISCORD_IDS).toEqual([]);
+    });
+
+    it.each([
+      'SUPABASE_URL',
+      'SUPABASE_PUBLISHABLE_KEY',
+      'DISCORD_BOT_TOKEN',
+      'DISCORD_GUILD_ID',
+      'DISCORD_MEMBER_ROLE_IDS',
+    ])('derruba o boot sem %s, citando a chave e nunca um valor', (chave) => {
+      const error = errorOf(semChave(chave));
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error?.message).toContain(chave);
+      expect(error?.message).toContain('obrigatória quando NODE_ENV=production');
+      for (const [nome, valor] of Object.entries(PROD_COMPLETA)) {
+        if (nome !== 'NODE_ENV') {
+          expect(error?.message).not.toContain(valor);
+        }
+      }
+    });
+
+    it('trata DISCORD_MEMBER_ROLE_IDS vazio como ausente em produção', () => {
+      const error = errorOf({ ...PROD_COMPLETA, DISCORD_MEMBER_ROLE_IDS: '' });
+
+      expect(error?.message).toContain('DISCORD_MEMBER_ROLE_IDS');
+    });
+
+    it('rejeita SUPABASE_URL http: em produção sem ecoar o valor', () => {
+      const error = errorOf({ ...PROD_COMPLETA, SUPABASE_URL: 'http://ref.supabase.co' });
+
+      expect(error?.message).toContain('SUPABASE_URL');
+      expect(error?.message).not.toContain('ref.supabase.co');
+    });
+
+    it('fora de produção continua permitindo faltar tudo isso (testes e smoke degradado)', () => {
+      expect(() => loadEnv({ NODE_ENV: 'test' })).not.toThrow();
+      expect(() =>
+        loadEnv({ NODE_ENV: 'test', SUPABASE_URL: 'http://127.0.0.1:54321' }),
+      ).not.toThrow();
+    });
+  });
+
   it('aceita produção com DATABASE_URL postgres', () => {
     const env = loadEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://app_api.ref:pw@pooler.example.com:5432/postgres',
+      SUPABASE_URL: 'https://ref.supabase.co',
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x',
+      DISCORD_BOT_TOKEN: 'bot-token',
+      DISCORD_GUILD_ID: '111111111111111111',
+      DISCORD_MEMBER_ROLE_IDS: '222222222222222222',
     });
 
     expect(env.NODE_ENV).toBe('production');
