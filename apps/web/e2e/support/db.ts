@@ -87,6 +87,29 @@ export async function historicoDe(discordId: string) {
   return rows;
 }
 
+export type CargoNoBanco = {
+  id: string;
+  nome: string;
+  cor: number;
+  posicao: number;
+  visivel: boolean;
+  gerenciado?: boolean;
+};
+
+// Grava o cache dos cargos do servidor (`discord_roles`) como a rodada de sincronização faria: o E2E
+// roda com DISCORD_SYNC_ENABLED=false, então a tabela só se enche por aqui.
+export async function gravarCargosNoBanco(cargos: CargoNoBanco[]): Promise<void> {
+  for (const c of cargos) {
+    await pool().query(
+      `INSERT INTO discord_roles (id, name, color_primary, position, managed, show_badge)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, color_primary = EXCLUDED.color_primary,
+         position = EXCLUDED.position, managed = EXCLUDED.managed, show_badge = EXCLUDED.show_badge`,
+      [c.id, c.nome, c.cor, c.posicao, c.gerenciado ?? false, c.visivel],
+    );
+  }
+}
+
 export async function fecharBanco(): Promise<void> {
   const aberto = instancia;
   instancia = null;
