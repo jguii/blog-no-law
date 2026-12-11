@@ -67,9 +67,40 @@ export function aplicarConferencia(
       conferencia: 'ok',
     };
   }
-  // Qualquer outro resultado mantém o último estado confirmado (D-04).
+  if (resultado.tipo === 'fora') {
+    const { usuario } = resultado;
+    const dadosDoUsuario: Partial<CamposConferidos> =
+      usuario === null
+        ? {}
+        : {
+            avatarUserHash: usuario.avatar,
+            displayName: nomeExibido({
+              globalName: usuario.globalName,
+              username: usuario.username,
+              discordId: atual?.discordId ?? usuario.id,
+            }),
+            handleCandidato: normalizarHandle(usuario.username, atual?.discordId ?? usuario.id),
+          };
+    return {
+      campos: {
+        clanMember: false,
+        discordRoleIds: [],
+        avatarGuildHash: null,
+        ...dadosDoUsuario,
+        lastCheckedAt: agora,
+        lastCheckFailedAt: null,
+      },
+      mudancaDeMembro: mudanca(atual?.clanMember ?? false, false),
+      conferencia: 'ok',
+    };
+  }
+  // Falha do Discord (D-04): nunca concede nem tira estado. Só marca a tentativa; sem perfil,
+  // a pessoa entra como comum.
   return {
-    campos: { lastCheckFailedAt: agora },
+    campos:
+      atual === null
+        ? { clanMember: false, lastCheckFailedAt: agora }
+        : { lastCheckFailedAt: agora },
     mudancaDeMembro: null,
     conferencia: atual?.lastCheckedAt ? 'falhou' : 'nunca',
   };

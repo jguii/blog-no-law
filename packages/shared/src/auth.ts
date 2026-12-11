@@ -66,6 +66,7 @@ export const CODIGOS_ERRO = [
   'bloqueio_indisponivel',
   'sincronizacao_recente',
   'nao_encontrado',
+  'conta_divergente',
 ] as const;
 
 export const erroApiSchema = z.object({ codigo: z.enum(CODIGOS_ERRO) });

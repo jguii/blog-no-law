@@ -68,12 +68,14 @@ function motivoDoErro(error: unknown): MotivoFalha {
 export class DiscordRestClient implements DiscordClient {
   private readonly rest: REST | null;
   private readonly guildId: string | undefined;
+  private readonly token: string | undefined;
 
   constructor(
     @Inject(APP_ENV) env: AppEnv,
     @Optional() @Inject(DISCORD_REST_OPCOES) opcoes?: DiscordRestOpcoes,
   ) {
     this.guildId = env.DISCORD_GUILD_ID;
+    this.token = env.DISCORD_BOT_TOKEN;
     this.rest =
       env.DISCORD_BOT_TOKEN === undefined || env.DISCORD_GUILD_ID === undefined
         ? null
@@ -102,8 +104,15 @@ export class DiscordRestClient implements DiscordClient {
     } catch (error) {
       if (error instanceof DiscordAPIError && error.code === UNKNOWN_MEMBER)
         return { tipo: 'fora' };
+      this.restaurarToken();
       return { tipo: 'falha', motivo: motivoDoErro(error) };
     }
+  }
+
+  // O @discordjs/rest apaga o token depois de um 401. Sem restaurar, um 401 passageiro deixaria
+  // todas as chamadas seguintes falhando até reiniciar a API.
+  private restaurarToken(): void {
+    if (this.rest !== null && this.token !== undefined) this.rest.setToken(this.token);
   }
 
   async buscarUsuario(discordId: string): Promise<UsuarioDiscord | null | 'falha'> {
@@ -111,6 +120,7 @@ export class DiscordRestClient implements DiscordClient {
     try {
       return paraUsuario((await this.rest.get(Routes.user(discordId))) as APIUser);
     } catch (error) {
+      this.restaurarToken();
       if (error instanceof DiscordAPIError && error.status === 404) return null;
       return 'falha';
     }

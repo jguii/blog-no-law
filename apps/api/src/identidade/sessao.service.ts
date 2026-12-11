@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -9,6 +10,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { MeResponse, SessaoResponse } from '@blog/shared/auth';
+import type { Prisma } from '../generated/prisma/client.js';
 import type { AuthContext } from '../auth/decorators.js';
 import { APP_ENV, type AppEnv } from '../config/env.js';
 import { DISCORD_CLIENT, type DiscordClient } from '../discord/discord.client.js';
@@ -47,16 +49,37 @@ export class SessaoService {
     // Discord fora da transação: a chamada de rede nunca segura conexão nem trava de linha.
     const resultado = await this.conferirNoDiscord(discordId);
 
+    try {
+      return await this.gravar(prisma, auth.sub, discordId, resultado);
+    } catch (error) {
+      const unica = violacaoUnica(error);
+      if (unica === null) throw error;
+      if (unica.includes('discord_id')) {
+        // Mesma conta do Discord com outro usuário do Supabase: não dá para resolver aqui.
+        this.logger.warn('Conta do Discord já ligada a outro usuário (conta_divergente)');
+        throw new ConflictException({ codigo: 'conta_divergente' });
+      }
+      // `@` tomado por outra chamada ao mesmo tempo: repete uma vez, já enxergando o vencedor.
+      return this.gravar(prisma, auth.sub, discordId, resultado);
+    }
+  }
+
+  private gravar(
+    prisma: PrismaService,
+    sub: string,
+    discordId: string,
+    resultado: ResultadoConferencia,
+  ): Promise<SessaoResponse> {
     return prisma.$transaction(
       async (tx) => {
         const criados = await tx.$queryRaw<{ id: string }[]>`
           INSERT INTO profiles (auth_user_id, discord_id, handle, display_name)
-          VALUES (${auth.sub}::uuid, ${discordId}, ${`u${discordId}`}, ${`u${discordId}`})
+          VALUES (${sub}::uuid, ${discordId}, ${`u${discordId}`}, ${`u${discordId}`})
           ON CONFLICT (auth_user_id) DO NOTHING
           RETURNING id`;
         const primeiroLogin = criados.length > 0;
-        await tx.$queryRaw`SELECT id FROM profiles WHERE auth_user_id = ${auth.sub}::uuid FOR UPDATE`;
-        const perfil = await tx.profile.findUniqueOrThrow({ where: { authUserId: auth.sub } });
+        await tx.$queryRaw`SELECT id FROM profiles WHERE auth_user_id = ${sub}::uuid FOR UPDATE`;
+        const perfil = await tx.profile.findUniqueOrThrow({ where: { authUserId: sub } });
 
         const conferido = aplicarConferencia(
           perfil,
@@ -64,19 +87,38 @@ export class SessaoService {
           { cargosMembro: this.env.DISCORD_MEMBER_ROLE_IDS },
           new Date(),
         );
+        if (resultado.tipo === 'falha') {
+          // O id interno basta para achar a pessoa; nunca o token (D-04, T-03-21).
+          this.logger.warn(`Conferência mantida: perfil=${perfil.id} motivo=${resultado.motivo}`);
+        }
         const { handleCandidato, ...campos } = conferido.campos;
+        const handle = await this.resolverHandle(tx, perfil, handleCandidato);
+        const role = await this.bootstrap(tx, perfil, discordId);
+
         const atualizado = await tx.profile.update({
           where: { id: perfil.id },
-          data: { ...campos, handle: handleCandidato ?? perfil.handle },
+          data: { ...campos, handle, ...(role === null ? {} : { role }) },
         });
+        if (role !== null) {
+          await tx.roleChange.create({
+            data: {
+              actorKind: 'bootstrap',
+              targetProfileId: perfil.id,
+              kind: 'role',
+              fromValue: perfil.role,
+              toValue: role,
+            },
+          });
+        }
         if (conferido.mudancaDeMembro !== null) {
+          const entrou = conferido.mudancaDeMembro === 'entrou';
           await tx.roleChange.create({
             data: {
               actorKind: 'discord_sync',
               targetProfileId: perfil.id,
               kind: 'membership',
-              fromValue: conferido.mudancaDeMembro === 'entrou' ? 'none' : 'member',
-              toValue: conferido.mudancaDeMembro === 'entrou' ? 'member' : 'none',
+              fromValue: entrou ? 'none' : 'member',
+              toValue: entrou ? 'member' : 'none',
             },
           });
         }
@@ -88,6 +130,42 @@ export class SessaoService {
       },
       { timeout: 10_000 },
     );
+  }
+
+  // D-09: o ID da variável vira admin só enquanto não existir nenhum admin. O lock é o mesmo do
+  // trigger do último admin, então duas entradas em paralelo se serializam.
+  private async bootstrap(
+    tx: Prisma.TransactionClient,
+    perfil: { id: string; role: string },
+    discordId: string,
+  ): Promise<'admin' | null> {
+    if (perfil.role === 'admin' || !this.env.BOOTSTRAP_ADMIN_DISCORD_IDS.includes(discordId)) {
+      return null;
+    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('identidade:admins'))`;
+    const admins = await tx.profile.count({ where: { role: 'admin' } });
+    return admins === 0 ? 'admin' : null;
+  }
+
+  // D-20: o `@` antigo fica guardado para redirecionar e quem estava com o `@` novo cai para u<id>.
+  private async resolverHandle(
+    tx: Prisma.TransactionClient,
+    perfil: { id: string; handle: string },
+    candidato: string | undefined,
+  ): Promise<string> {
+    if (candidato === undefined || candidato === perfil.handle) return perfil.handle;
+    const dono = await tx.profile.findUnique({ where: { handle: candidato } });
+    if (dono !== null && dono.id !== perfil.id) {
+      await tx.profile.update({ where: { id: dono.id }, data: { handle: `u${dono.discordId}` } });
+    }
+    // O `@` provisório u<id> nunca vira redirecionamento. O app_api não apaga linhas de
+    // profile_handles; o `@` atual de um perfil sempre vence o redirecionamento na busca.
+    if (!/^u\d+$/.test(perfil.handle)) {
+      await tx.$executeRaw`
+        INSERT INTO profile_handles (handle, profile_id) VALUES (${perfil.handle}, ${perfil.id}::uuid)
+        ON CONFLICT (handle) DO UPDATE SET profile_id = EXCLUDED.profile_id, retired_at = now()`;
+    }
+    return candidato;
   }
 
   async lerMe(sub: string): Promise<MeResponse> {
@@ -106,4 +184,11 @@ export class SessaoService {
     const usuario = await this.discord.buscarUsuario(discordId);
     return { tipo: 'fora', usuario: usuario === 'falha' ? null : usuario };
   }
+}
+
+// Nome da restrição única violada (índice ou campo), ou null se o erro não é de unicidade.
+function violacaoUnica(error: unknown): string | null {
+  const texto = JSON.stringify(error, Object.getOwnPropertyNames(error as object)) ?? '';
+  if (!/UniqueConstraintViolation|P2002|23505/.test(texto)) return null;
+  return texto;
 }
