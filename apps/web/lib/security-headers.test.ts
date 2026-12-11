@@ -144,3 +144,15 @@ describe('securityHeaders: CSP em toda resposta', () => {
     expect('Content-Security-Policy' in headersOf('/kit')).toBe(false);
   });
 });
+
+describe('securityHeaders: noindex de conta e painel (D-13)', () => {
+  for (const rota of ['/kit', '/status', '/entrar/:path*', '/admin/:path*']) {
+    it(`${rota} sai com X-Robots-Tag: noindex, nofollow`, () => {
+      expect(headersOf(rota)['X-Robots-Tag']).toBe('noindex, nofollow');
+    });
+  }
+
+  it('páginas públicas não ganham a regra', () => {
+    expect(NOINDEX_ROUTES.some((rota) => rota === '/sobre' || rota === '/(.*)')).toBe(false);
+  });
+});

@@ -98,3 +98,17 @@ test('@e2e POST /api/sessao/conferir sem sessão volta para Entrar e recusa outr
   const semOrigem = await request.post('/api/sessao/conferir');
   expect(semOrigem.status()).toBe(403);
 });
+
+test('@e2e Páginas de conta e do painel saem com noindex; as públicas não', async ({ request }) => {
+  const noindex = 'noindex, nofollow';
+  for (const caminho of ['/entrar', '/entrar/conferindo']) {
+    const resposta = await request.get(caminho);
+    expect(resposta.status(), caminho).toBe(200);
+    expect(resposta.headers()['x-robots-tag'], caminho).toBe(noindex);
+  }
+  const painel = await request.get('/admin/papeis');
+  expect(painel.status()).toBe(404);
+  expect(painel.headers()['x-robots-tag']).toBe(noindex);
+  const publica = await request.get('/sobre');
+  expect(publica.headers()['x-robots-tag']).toBeUndefined();
+});

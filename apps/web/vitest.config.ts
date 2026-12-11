@@ -16,6 +16,7 @@ export default defineConfig({
             'lib/**/*.test.{ts,tsx}',
             'components/**/*.test.{ts,tsx}',
             'app/**/*.test.{ts,tsx}',
+            'proxy.test.ts',
           ],
         },
       },
