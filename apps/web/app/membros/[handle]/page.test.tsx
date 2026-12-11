@@ -47,6 +47,51 @@ describe('página /membros/@handle', () => {
     expect(callApi).toHaveBeenCalledWith('/membros/zeca', expect.anything());
   });
 
+  it('mostra o avatar de 96px, "No blog desde" no fuso de Brasília e as insígnias com ponto', async () => {
+    callApi.mockResolvedValue({
+      ok: true,
+      status: 200,
+      // 1º de março de 2027 às 02:00 UTC ainda é fevereiro em Brasília.
+      dados: { tipo: 'perfil', perfil: { ...perfil, desde: '2027-03-01T02:00:00.000Z' } },
+    });
+    const html = renderToStaticMarkup(await PerfilPage(params('%40zeca')));
+    expect(html).toContain('No blog desde fevereiro de 2027');
+    expect(html).toContain('<time datetime="2027-03-01T02:00:00.000Z"');
+    expect(html).toContain('width="96"');
+    expect(html).toContain('<circle');
+    expect(html).toContain('Cargos no Discord');
+    expect(html).not.toContain('style=');
+  });
+
+  it('sem insígnias a seção inteira some', async () => {
+    callApi.mockResolvedValue({
+      ok: true,
+      status: 200,
+      dados: { tipo: 'perfil', perfil: { ...perfil, insignias: [] } },
+    });
+    const html = renderToStaticMarkup(await PerfilPage(params('%40zeca')));
+    expect(html).not.toContain('Cargos no Discord');
+    expect(html).not.toContain('perfil-insignias');
+  });
+
+  it('admin e moderador têm o selo; membro sem papel não', async () => {
+    for (const [papel, texto] of [
+      ['admin', 'Admin'],
+      ['moderator', 'Moderador'],
+    ] as const) {
+      callApi.mockResolvedValue({
+        ok: true,
+        status: 200,
+        dados: { tipo: 'perfil', perfil: { ...perfil, papel } },
+      });
+      expect(renderToStaticMarkup(await PerfilPage(params('%40zeca')))).toMatch(
+        new RegExp(`rounded-sm[^"]*">${texto}<`),
+      );
+    }
+    callApi.mockResolvedValue({ ok: true, status: 200, dados: { tipo: 'perfil', perfil } });
+    expect(renderToStaticMarkup(await PerfilPage(params('%40zeca')))).not.toContain('rounded-sm');
+  });
+
   it('@ antigo redireciona de forma permanente para o atual', async () => {
     callApi.mockResolvedValue({
       ok: true,

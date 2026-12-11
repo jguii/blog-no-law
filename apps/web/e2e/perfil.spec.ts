@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
 import { fecharBanco, gravarCargosNoBanco, resetIdentidade } from './support/db';
 import { CARGO_MEMBRO_ID, novoUsuario, resetDiscordFalso } from './support/discord';
 import { entrarComo } from './support/login';
@@ -73,4 +74,104 @@ test('@e2e @ inexistente mostra a 404 do clã', async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 1, name: 'Página não encontrada' }),
   ).toBeVisible();
+});
+
+const NOTA = /Este é o seu perfil\./;
+
+test('@e2e A pessoa vê a nota no próprio perfil e não no de outra', async ({ page }) => {
+  const zeca = novoUsuario({ username: 'zeca', membro: { cargos: [CARGO_MEMBRO_ID] } });
+  const maria = novoUsuario({ username: 'maria', membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, maria);
+  await page.context().clearCookies();
+  await entrarComo(page, zeca);
+
+  await page.goto('/membros/@zeca');
+  await expect(page.getByText(NOTA)).toBeVisible();
+  await expect(page.getByText(/se atualizam quando você entra e uma vez por dia/)).toBeVisible();
+
+  await page.goto('/membros/@maria');
+  await expect(page.getByTestId('perfil-nome')).toBeVisible();
+  await expect(page.getByText(NOTA)).toHaveCount(0);
+
+  // Visitante sem sessão também não vê.
+  await page.context().clearCookies();
+  await page.goto('/membros/@zeca');
+  await expect(page.getByTestId('perfil-nome')).toBeVisible();
+  await expect(page.getByText(NOTA)).toHaveCount(0);
+});
+
+test('@e2e Perfil completo: avatar de 96px, desde quando, selo e insígnias', async ({ page }) => {
+  const usuario = novoUsuario({
+    username: 'zeca',
+    globalName: 'Zeca da Silva',
+    membro: { cargos: [CARGO_MEMBRO_ID, CARGO_A] },
+  });
+  await entrarComo(page, usuario);
+  await gravarCargosNoBanco([
+    { id: CARGO_A, nome: 'Veterano', cor: 0xf1c40f, posicao: 5, visivel: true },
+  ]);
+  await page.context().clearCookies();
+  await page.goto('/membros/@zeca');
+
+  await expect(page.getByText(/^No blog desde \p{Ll}+ de \d{4}$/u)).toBeVisible();
+  const avatar = page.getByRole('article').locator('span[aria-hidden="true"]').first();
+  const caixa = await avatar.boundingBox();
+  expect(caixa?.width).toBe(96);
+  // Dois círculos por insígnia; só o do tema ativo aparece.
+  await expect(page.getByTestId('perfil-insignias').locator('circle')).toHaveCount(2);
+  await expect(page.getByTestId('perfil-insignias').locator('circle:visible')).toHaveCount(1);
+});
+
+test('@e2e Com a CDN do Discord bloqueada o perfil mostra as iniciais', async ({ page }) => {
+  const usuario = novoUsuario({
+    username: 'zeca',
+    globalName: 'Zeca da Silva',
+    membro: { cargos: [CARGO_MEMBRO_ID] },
+  });
+  await entrarComo(page, usuario);
+  await page.context().clearCookies();
+  await page.route('https://cdn.discordapp.com/**', (rota) => rota.abort());
+  await page.goto('/membros/@zeca');
+  await expect(page.getByRole('article').getByText('ZD', { exact: true })).toBeVisible();
+});
+
+for (const tema of TEMAS) {
+  for (const largura of [1280, 390]) {
+    test(`@e2e Perfil sem violação do axe: ${largura}px no tema ${tema}`, async ({ page }) => {
+      const usuario = novoUsuario({
+        username: 'zeca',
+        globalName: 'Zeca da Silva',
+        membro: { cargos: [CARGO_MEMBRO_ID, CARGO_A, CARGO_B] },
+      });
+      await entrarComo(page, usuario);
+      await gravarCargosNoBanco([
+        { id: CARGO_A, nome: 'Amarelo', cor: 0xf1c40f, posicao: 5, visivel: true },
+        { id: CARGO_B, nome: 'Branco', cor: 0xffffff, posicao: 3, visivel: true },
+      ]);
+      await comTema(page, tema);
+      await page.setViewportSize({ width: largura, height: 800 });
+      await page.goto('/membros/@zeca');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', tema);
+      await expect(page.getByTestId('perfil-nome')).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+}
+
+test('@e2e Nome de 100 caracteres não rola de lado em 320px', async ({ page }) => {
+  const usuario = novoUsuario({
+    username: 'zeca',
+    globalName: 'W'.repeat(100),
+    membro: { cargos: [CARGO_MEMBRO_ID] },
+  });
+  await entrarComo(page, usuario);
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/membros/@zeca');
+  await expect(page.getByTestId('perfil-nome')).toBeVisible();
+  const medidas = await page.evaluate(() => ({
+    conteudo: document.documentElement.scrollWidth,
+    tela: window.innerWidth,
+  }));
+  expect(medidas.conteudo).toBeLessThanOrEqual(medidas.tela);
 });

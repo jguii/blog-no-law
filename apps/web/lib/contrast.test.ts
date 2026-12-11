@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, parseThemeBlocks } from './contrast';
+import { ajustarHex, contrastRatio, corDaInsignia, parseThemeBlocks } from './contrast';
 import { CONTRAST_PAIRS, TOKENS, type TokenScope } from './tokens';
 
 // O contrato lê o CSS que o navegador recebe: o que vale é o `app/globals.css`, não o `tokens.ts`.
@@ -145,5 +145,97 @@ describe('contrato do CSS global', () => {
   it('não carrega recurso de outro domínio por url()', () => {
     const external = [...css.matchAll(/url\(\s*['"]?\s*(?:https?:)?\/\//gi)].map((hit) => hit[0]);
     expect(external).toEqual([]);
+  });
+});
+
+// Pares novos da UI-SPEC (Fase 3): insígnia, avatar, dropdown da conta, selo de papel, metadado e campos.
+describe('pares novos de contraste da Fase 3 (UI-SPEC)', () => {
+  const t = (escopo: 'light' | 'dark', nome: string) => blocks[escopo][nome]!;
+  const PAINEL = '#0d0203';
+
+  it.each(['dark', 'light'] as const)(
+    'texto da insígnia (%s): --foreground sobre --muted >= 4,5',
+    (e) => {
+      expect(contrastRatio(t(e, 'foreground'), t(e, 'muted'))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each([
+    ['dark', 'muted'],
+    ['dark', 'card'],
+    ['light', 'muted'],
+    ['light', 'card'],
+  ] as const)('borda da insígnia (%s): --border sobre --%s >= 3', (e, fundo) => {
+    expect(contrastRatio(t(e, 'border'), t(e, fundo))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(['dark', 'light'] as const)('iniciais do avatar (%s): >= 4,5', (e) => {
+    expect(contrastRatio(t(e, 'secondary-foreground'), t(e, 'secondary'))).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+
+  it('dropdown da conta: texto, texto secundário e borda sobre o painel', () => {
+    expect(contrastRatio('#d3aa82', PAINEL)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#bfa07f', PAINEL)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#a8845f', PAINEL)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(['dark', 'light'] as const)('selo de papel (%s): branco sobre --primary >= 7', (e) => {
+    expect(contrastRatio(t(e, 'primary-foreground'), t(e, 'primary'))).toBeGreaterThanOrEqual(7);
+  });
+
+  it.each(['dark', 'light'] as const)(
+    'metadado (%s): --muted-foreground sobre o card >= 4,5',
+    (e) => {
+      expect(contrastRatio(t(e, 'muted-foreground'), t(e, 'card'))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(['dark', 'light'] as const)('campos (%s): --input sobre o card >= 3', (e) => {
+    expect(contrastRatio(t(e, 'input'), t(e, 'card'))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('ajustarHex (D-16): o preto da tabela da UI-SPEC', () => {
+  // `#000000` não chega como número: a cor 0 do Discord é "sem cor" (ponto neutro). O algoritmo vale igual.
+  it('preto no escuro vira #666666 e no claro se mantém', () => {
+    expect(ajustarHex('#000000', 'dark')).toEqual({ hex: '#666666', ajustada: true });
+    expect(ajustarHex('#000000', 'light')).toEqual({ hex: '#000000', ajustada: false });
+  });
+});
+
+describe('corDaInsignia (D-16)', () => {
+  const FUNDO = { dark: '#1a0506', light: '#e2cfb2' } as const;
+
+  it.each([
+    [0xf1c40f, 'light', '#856c08', true],
+    [0xf1c40f, 'dark', '#f1c40f', false],
+    [0x992d22, 'dark', '#a34238', true],
+    [0x992d22, 'light', '#992d22', false],
+    [0x5865f2, 'dark', '#5865f2', false],
+    [0x5865f2, 'light', '#5865f2', false],
+    [0x99aab5, 'light', '#6b777f', true],
+    [0x2ecc71, 'light', '#1e8549', true],
+    [0xffffff, 'light', '#737373', true],
+    [0xffffff, 'dark', '#ffffff', false],
+  ] as const)('cor %s no tema %s vira %s (ajustada: %s)', (cor, tema, hex, ajustada) => {
+    expect(corDaInsignia(cor, tema)).toEqual({ hex, ajustada });
+  });
+
+  it('cor 0 do Discord (cargo sem cor) vira ponto neutro', () => {
+    // 0 é a cor "sem cor" do Discord; #000000 só aparece como 0, então é neutra nos dois temas.
+    expect(corDaInsignia(0, 'dark')).toEqual({ neutra: true });
+    expect(corDaInsignia(0, 'light')).toEqual({ neutra: true });
+  });
+
+  it('toda saída tem razão >= 3 contra o fundo do tema', () => {
+    for (const cor of [0x1, 0x123456, 0x7f7f7f, 0xabcdef, 0xfedcba, 0xf1c40f, 0xffffff, 0x010101]) {
+      for (const tema of ['dark', 'light'] as const) {
+        const saida = corDaInsignia(cor, tema);
+        if ('neutra' in saida) throw new Error('cor != 0 nunca é neutra');
+        expect(contrastRatio(saida.hex, FUNDO[tema])).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
 });
