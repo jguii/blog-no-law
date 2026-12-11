@@ -119,20 +119,29 @@ test('@e2e Sair encerra a sessão só neste aparelho', async ({ page, context })
   await entrarComo(page, usuario);
   await page.getByRole('button', { name: `Menu da conta: ${NOME}` }).click();
 
-  // Atrasa a resposta para o estado pendente aparecer antes de a página trocar.
+  // Durante a navegação os locators esperam por ela, então o estado pendente é registrado pela própria
+  // página (no console) 100 ms depois do envio, com a resposta atrasada em 800 ms.
+  const registros: string[] = [];
+  page.on('console', (mensagem) => registros.push(mensagem.text()));
+  await page.evaluate(() => {
+    document.addEventListener('submit', () => {
+      setTimeout(() => {
+        const botao = document.querySelector<HTMLButtonElement>('[data-testid="item-sair"]');
+        console.log(`sair:${botao?.textContent}:${botao?.disabled}`);
+      }, 100);
+    });
+  });
   await page.route('**/api/sair', async (rota) => {
-    await new Promise((resolver) => setTimeout(resolver, 600));
+    await new Promise((resolver) => setTimeout(resolver, 800));
     await rota.continue();
   });
-  const sair = page.getByTestId('item-sair');
-  await sair.click();
-  await expect(sair).toHaveText('Saindo…');
-  await expect(sair).toBeDisabled();
+  await page.getByTestId('item-sair').click({ noWaitAfter: true });
 
   await page.waitForURL((url) => url.pathname === '/');
   await expect(
     page.locator('header').getByRole('link', { name: 'Entrar com Discord' }),
   ).toBeVisible();
+  expect(registros).toContain('sair:Saindo…:true');
   const nomes = (await context.cookies()).map((c) => c.name);
   expect(nomes.filter((n) => n.startsWith('sb-'))).toEqual([]);
   expect(nomes).not.toContain('nl_conta');
