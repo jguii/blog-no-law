@@ -10,6 +10,7 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   bloqueioBodySchema,
   historicoQuerySchema,
@@ -51,6 +52,7 @@ export class AdminPessoasController {
   }
 
   @Post('pessoas/:id/publicacao')
+  @Throttle({ padrao: { limit: 30, ttl: 60_000 } })
   @HttpCode(200)
   async bloquear(
     @Param('id', ParseUUIDPipe) id: string,
@@ -64,6 +66,7 @@ export class AdminPessoasController {
   }
 
   @Post('pessoas/:id/papel')
+  @Throttle({ padrao: { limit: 30, ttl: 60_000 } })
   @HttpCode(200)
   async mudarPapel(
     @Param('id', ParseUUIDPipe) id: string,

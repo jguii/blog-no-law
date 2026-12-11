@@ -1,4 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
   statusQuerySchema,
   statusResponseSchema,
@@ -9,6 +10,7 @@ import { Public } from '../auth/decorators.js';
 import { StatusService } from './status.service.js';
 
 @Public()
+@SkipThrottle({ padrao: true })
 @Controller()
 export class StatusController {
   constructor(private readonly status: StatusService) {}
