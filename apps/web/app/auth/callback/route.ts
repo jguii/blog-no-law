@@ -1,0 +1,43 @@
+import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { conferirSessaoNaApi } from '@/lib/api';
+import { caminhoSeguro } from '@/lib/safe-next';
+import { authConfig, supabaseServer } from '@/lib/supabase/server';
+
+// Volta do Discord: troca o código, tira o `provider_token` do cookie, confere a pessoa na API e a
+// devolve ao destino guardado. No tracer qualquer falha vai a `/entrar?erro=falha`; os demais desfechos
+// (aviso do primeiro login, cancelado detalhado, limite, API lenta) são do 03-19.
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const para = (caminho: string) => NextResponse.redirect(new URL(caminho, request.url), 302);
+
+  if (url.searchParams.get('error') === 'access_denied') return para('/entrar?erro=cancelado');
+  const code = url.searchParams.get('code');
+  const config = authConfig();
+  if (!code || !config) return para('/entrar?erro=falha');
+
+  const sb = await supabaseServer(config);
+  const { data, error } = await sb.auth.exchangeCodeForSession(code);
+  if (error || !data.session) return para('/entrar?erro=falha');
+
+  // Regrava o cookie sem `provider_token` nem `provider_refresh_token` (só o token de acesso e o de renovação).
+  const { error: erroSessao } = await sb.auth.setSession({
+    access_token: data.session.access_token,
+    refresh_token: data.session.refresh_token,
+  });
+  if (erroSessao) return para('/entrar?erro=falha');
+
+  const conferencia = await conferirSessaoNaApi(data.session.access_token, 8000);
+  if (!conferencia.ok) return para('/entrar?erro=falha');
+
+  const store = await cookies();
+  const next = caminhoSeguro(store.get('nl_next')?.value);
+  store.set('nl_next', '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+    secure: config.siteUrl.protocol === 'https:',
+  });
+  return para(next);
+}
