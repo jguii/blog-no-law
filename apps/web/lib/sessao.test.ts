@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse } from '@blog/shared/auth';
-import { resolverSessao, sessaoWebSchema, tipoDeAviso } from './sessao';
+import { conviteDoDiscord, resolverSessao, sessaoWebSchema, tipoDeAviso } from './sessao';
 
 const ME: MeResponse = {
   perfil: {
@@ -173,5 +173,42 @@ describe('tipoDeAviso', () => {
     expect(tipoDeAviso('qualquer coisa')).toBeNull();
     expect(tipoDeAviso('')).toBeNull();
     expect(tipoDeAviso(undefined)).toBeNull();
+  });
+});
+
+describe('conviteDoDiscord (T-03-40)', () => {
+  it('aceita só convites https do próprio Discord', () => {
+    expect(conviteDoDiscord('https://discord.gg/abc123')).toBe('https://discord.gg/abc123');
+    expect(conviteDoDiscord('https://discord.com/invite/abc123')).toBe(
+      'https://discord.com/invite/abc123',
+    );
+  });
+
+  it('qualquer outra coisa vira null', () => {
+    for (const ruim of [
+      undefined,
+      null,
+      '',
+      'http://discord.gg/abc',
+      'https://discord.gg/',
+      'https://discord.gg.evil.com/abc',
+      'https://evil.com/https://discord.gg/abc',
+      'javascript:alert(1)',
+      'https://discord.gg/abc" onclick="x',
+      'https://discord.gg/a b',
+    ]) {
+      expect(conviteDoDiscord(ruim), String(ruim)).toBeNull();
+    }
+  });
+
+  it('o schema também descarta convite inválido que chegue pelo corpo', () => {
+    const r = sessaoWebSchema.safeParse({
+      estado: 'deslogado',
+      aviso: { tipo: 'nao-membro', convite: 'https://evil.com/x' },
+    });
+    expect(r).toEqual({
+      success: true,
+      data: { estado: 'deslogado', aviso: { tipo: 'nao-membro', convite: null } },
+    });
   });
 });

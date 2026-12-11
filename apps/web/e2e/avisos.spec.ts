@@ -1,6 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { fecharBanco, resetIdentidade } from './support/db';
-import { CARGO_MEMBRO_ID, novoUsuario, resetDiscordFalso } from './support/discord';
+import {
+  CARGO_MEMBRO_ID,
+  novoUsuario,
+  registrarUsuario,
+  resetDiscordFalso,
+} from './support/discord';
 import { entrarComo } from './support/login';
 
 // @e2e de docs/bdd/avisos.feature.md. O GoTrue é real e o Discord é falso (03-03).
@@ -65,4 +70,72 @@ test('@e2e No celular o ☰ mostra Entrar com Discord para visitante', async ({
   const painel = await page.locator('#menu-principal').boundingBox();
   expect(caixa?.height).toBeGreaterThanOrEqual(52);
   expect((caixa?.width ?? 0) >= (painel?.width ?? 1) - 40).toBe(true);
+});
+
+const WEB = 'http://127.0.0.1:3200';
+const CONVITE = 'https://discord.gg/convite-e2e';
+
+// Sai deste aparelho como o botão "Sair" faz (POST do próprio site) e deixa o aviso "saiu" no cookie.
+async function sair(page: Page): Promise<void> {
+  const r = await page.request.post('/api/sair', { headers: { origin: WEB } });
+  expect(r.ok()).toBe(true);
+}
+
+test('@e2e Quem entra sem o cargo vê o convite em todo login', async ({ page }) => {
+  const usuario = novoUsuario({ globalName: NOME });
+  await entrarComo(page, usuario);
+
+  const texto = 'ainda não é reconhecido como membro do clã';
+  await expect(page.getByTestId('aviso-sessao')).toContainText(texto);
+  const link = page.getByTestId('aviso-sessao').getByRole('link', {
+    name: 'Abrir o servidor do clã no Discord',
+  });
+  await expect(link).toHaveAttribute('href', CONVITE);
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(link).toHaveAttribute('target', '_blank');
+  // O rodapé não ganha o convite (D-24 só revisa o D-09 para este aviso).
+  await expect(page.locator('footer a[href*="discord"]')).toHaveCount(0);
+
+  await sair(page);
+  await entrarComo(page, usuario);
+  await expect(page.getByTestId('aviso-sessao')).toContainText(texto);
+});
+
+test('@e2e Discord fora no primeiro login mostra o alerta', async ({ page }) => {
+  const usuario = novoUsuario({ globalName: NOME, modo: 'fora' });
+  await entrarComo(page, usuario);
+
+  const alerta = page.getByRole('alert').filter({ hasText: 'o Discord não respondeu' });
+  await expect(alerta).toBeVisible();
+  await expect(alerta).toContainText('não deu para conferir os seus cargos');
+});
+
+test('@e2e Quem já foi conferido não vê aviso quando o Discord falha', async ({ page }) => {
+  const usuario = novoUsuario({ globalName: NOME, membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario);
+  await expect(page.getByTestId('aviso-sessao')).toBeVisible();
+  await sair(page);
+
+  await registrarUsuario({ ...usuario, modo: 'fora' });
+  await entrarComo(page, usuario);
+  await expect(page.locator('header')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByTestId('aviso-sessao')).toHaveCount(0);
+  await expect(page.getByText('o Discord não respondeu')).toHaveCount(0);
+});
+
+test('@e2e Sair mostra a despedida e o ✕ fecha o aviso para sempre', async ({ page }) => {
+  const usuario = novoUsuario({ globalName: NOME, membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario);
+  await sair(page);
+
+  await page.goto('/');
+  const aviso = page.getByTestId('aviso-sessao');
+  await expect(aviso).toContainText('Você saiu deste aparelho. Até a próxima!');
+
+  await aviso.getByRole('button', { name: 'Fechar aviso' }).click();
+  await expect(aviso).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByTestId('aviso-sessao')).toHaveCount(0);
 });
