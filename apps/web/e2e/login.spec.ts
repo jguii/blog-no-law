@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type BrowserContext } from '@playwright/test';
 import { fecharBanco, perfilPorDiscordId, resetIdentidade } from './support/db';
 import { CARGO_MEMBRO_ID, novoUsuario, resetDiscordFalso } from './support/discord';
 import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
@@ -52,6 +52,47 @@ test('membro entra em /sobre, volta para /sobre com cookie de sessão seguro e p
   for (const cookie of cookies) {
     expect(decodificar(cookie.value), cookie.name).not.toContain('provider_token');
   }
+});
+
+async function cookiePorNome(context: BrowserContext, nome: string) {
+  return (await context.cookies()).find((c) => c.name === nome);
+}
+
+test('usuário comum entra e recebe o aviso nao-membro, com a conta guardada em nl_conta httpOnly', async ({
+  page,
+  context,
+}) => {
+  const usuario = novoUsuario({ email: 'comum@example.com' });
+  await entrarComo(page, usuario, { next: '/sobre' });
+  const aviso = await cookiePorNome(context, 'nl_aviso');
+  expect(aviso?.value).toBe('nao-membro');
+  expect(aviso?.httpOnly).toBe(true);
+  expect(aviso?.sameSite).toBe('Lax');
+  const conta = await cookiePorNome(context, 'nl_conta');
+  expect(conta?.httpOnly).toBe(true);
+  expect(conta?.sameSite).toBe('Lax');
+});
+
+test('membro no primeiro login recebe o aviso membro', async ({ page, context }) => {
+  const usuario = novoUsuario({ membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario, { next: '/sobre' });
+  expect((await cookiePorNome(context, 'nl_aviso'))?.value).toBe('membro');
+});
+
+test('Discord fora na conferência vira o aviso discord-fora', async ({ page, context }) => {
+  const usuario = novoUsuario({ modo: 'fora' });
+  await entrarComo(page, usuario, { next: '/sobre' });
+  expect((await cookiePorNome(context, 'nl_aviso'))?.value).toBe('discord-fora');
+});
+
+test('conta do Discord sem e-mail entra igual e o perfil é criado (AUTH-01)', async ({
+  page,
+}) => {
+  const usuario = novoUsuario({ email: undefined });
+  await entrarComo(page, usuario, { next: '/sobre' });
+  expect(new URL(page.url()).pathname).toBe('/sobre');
+  const perfil = await perfilPorDiscordId(usuario.id);
+  expect(perfil).toBeTruthy();
 });
 
 for (const tema of TEMAS) {
