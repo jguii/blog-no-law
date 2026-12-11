@@ -132,7 +132,7 @@ Plans:
   3. Visitante sem login navega por todas as páginas públicas, e qualquer ação de escrita o convida a entrar com Discord. A API recusa chamadas sem token, com token expirado ou forjado, ou com algoritmo, issuer ou audience errados.
   4. Admin promove e rebaixa usuários entre membro, moderador e admin num painel do blog. Remover o último admin é bloqueado com mensagem clara. As permissões vêm do banco do blog, nunca do token.
   5. Os cenários BDD de login, logout, gate de membro e painel de papéis rodam como E2E na CI (com Discord simulado) e passam, junto com testes negativos de JWT. O login funciona em produção com o Discord real.
-**Plans**: 13/25 plans executed
+**Plans**: 16/25 plans executed
 
 Plans:
 **Wave 1**
@@ -157,11 +157,11 @@ Plans:
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 03-10-PLAN.md — Conta no header: menu, sair só deste aparelho, avatar e a sessão visível com a API dormindo (D-30)
-- [ ] 03-20-PLAN.md — Limite de taxa por pessoa (`SubThrottlerGuard`) nas rotas da sessão e do painel
-- [ ] 03-21-PLAN.md — Escolha de insígnias na API: `GET` e `PUT /admin/insignias` na ordem do Discord
+- [x] 03-20-PLAN.md — Limite de taxa por pessoa (`SubThrottlerGuard`) nas rotas da sessão e do painel
+- [x] 03-21-PLAN.md — Escolha de insígnias na API: `GET` e `PUT /admin/insignias` na ordem do Discord
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 03-11-PLAN.md — Conta no menu ☰ e os avisos de sessão (membro, papel, não-membro, Discord fora, saiu)
+- [x] 03-11-PLAN.md — Conta no menu ☰ e os avisos de sessão (membro, papel, não-membro, Discord fora, saiu)
 - [ ] 03-12-PLAN.md — Tela de espera do login com a API acordando, `proxy.ts` que renova a sessão e noindex das rotas de conta
 - [ ] 03-13-PLAN.md — Perfil público `/membros/@usuario`: rota da API, nome, `@`, insígnias na ordem, 404 e `@` antigo
 - [ ] 03-22-PLAN.md — Menu da conta: avatar com iniciais, teclado e larguras de 768 e 1024px
@@ -291,7 +291,7 @@ As fases rodam em ordem numérica: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. 
 |-------|----------------|--------|-----------|
 | 1. Esqueleto no ar com testes e CI | 14/14 | Complete    | 2026-11-26 |
 | 2. Identidade visual No Law | 14/14 | Complete    | 2026-11-29 |
-| 3. Login com Discord e controle de acesso | 13/25 | In Progress | - |
+| 3. Login com Discord e controle de acesso | 16/25 | In Progress | - |
 | 4. Publicar e moderar posts | 0/TBD | Not started | - |
 | 5. Imagens e YouTube nos posts | 0/TBD | Not started | - |
 | 6. Explorar, perfis e acervo | 0/TBD | Not started | - |
