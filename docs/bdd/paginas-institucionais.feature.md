@@ -37,10 +37,12 @@ Tags: `@unit` `@e2e` `@manual`
 - **Dado** que o visitante está em `/` e olha o rodapé
 - **Quando** toca em "Privacidade" na navegação "Rodapé"
 - **Então** abre `/privacidade` (status 200), com um único `h1` "Política de Privacidade" e o título da aba "Política de Privacidade | Blog No Law"
-- **E** vê "O que o site guarda" com uma lista de três itens e "O que o site não faz"
+- **E** vê cinco seções em `h2`: "O que o site guarda" (lista de cinco itens), "Para que serve o login" (lista de três itens), "O que fica público", "O que o site não faz" e "Seus dados, sua escolha", com oito itens de lista no total
+- **E** a página diz que o e-mail da conta do Discord, quando existe, fica só no serviço de login, e que dá para pedir a remoção dos dados a um admin do clã
 - **E** o texto visível não tem "LGPD" nem "cookie"
 - **E** o axe não encontra violações WCAG 2.1 A/AA nem no tema escuro nem no claro
-- **E** (`@manual`) o autor revisa a redação final da política
+- **E** em 320px, nos dois temas, a página não rola na horizontal (`scrollWidth` não passa de `innerWidth`)
+- **E** (`@manual`) o autor revisa a redação final da política (aprovada na Fase 3, D-28)
 
 ## Cenário: Páginas de leitura cabem no celular
 

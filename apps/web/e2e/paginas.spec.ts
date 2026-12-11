@@ -75,15 +75,41 @@ test('@e2e Ler as Regras do clã', async ({ page, context }) => {
 test('@e2e Ler a Política de Privacidade sem juridiquês', async ({ page, context }) => {
   await abrirPeloRodape(page, PRIVACIDADE);
 
-  await expect(page.getByRole('heading', { level: 2, name: 'O que o site guarda' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'O que o site não faz' })).toBeVisible();
-  await expect(page.getByRole('article').getByRole('listitem')).toHaveCount(3);
+  for (const nome of [
+    'O que o site guarda',
+    'Para que serve o login',
+    'O que fica público',
+    'O que o site não faz',
+    'Seus dados, sua escolha',
+  ]) {
+    await expect(page.getByRole('heading', { level: 2, name: nome })).toBeVisible();
+  }
+  await expect(page.getByRole('article').getByRole('listitem')).toHaveCount(8);
 
   const texto = await page.locator('#conteudo').innerText();
   expect(/lgpd/i.test(texto), 'o texto visível cita LGPD').toBe(false);
   expect(/cookie/i.test(texto), 'o texto visível cita cookie').toBe(false);
 
   await semViolacoesNosDoisTemas(context, PRIVACIDADE);
+});
+
+test('@e2e A Política de Privacidade cabe em 320px nos dois temas', async ({ context }) => {
+  for (const tema of TEMAS) {
+    const nova = await context.newPage();
+    await nova.setViewportSize({ width: 320, height: 800 });
+    await comTema(nova, tema);
+    await nova.goto(PRIVACIDADE.rota);
+    await expect(nova.locator('html')).toHaveAttribute('data-theme', tema);
+    const medidas = await nova.evaluate(() => ({
+      rolagem: document.documentElement.scrollWidth,
+      janela: window.innerWidth,
+    }));
+    expect(
+      medidas.rolagem,
+      `${PRIVACIDADE.rota} rola na horizontal em 320px (${tema})`,
+    ).toBeLessThanOrEqual(medidas.janela);
+    await nova.close();
+  }
 });
 
 test('@e2e Páginas de leitura cabem no celular', async ({ page, isMobile }) => {
