@@ -13,8 +13,10 @@ import { RolesGuard } from './auth/roles.guard.js';
 import { APP_ENV, type AppEnv } from './config/env.js';
 import { DebugController } from './debug/debug.controller.js';
 import { DISCORD_CLIENT, DiscordRestClient } from './discord/discord.client.js';
+import { DiscordSyncService } from './discord/discord-sync.service.js';
 import { DatabaseHealthIndicator } from './health/database.indicator.js';
 import { HealthController } from './health/health.controller.js';
+import { AdminDiscordController } from './identidade/admin-discord.controller.js';
 import { AdminPessoasController } from './identidade/admin-pessoas.controller.js';
 import { MeController } from './identidade/me.controller.js';
 import { PapeisService } from './identidade/papeis.service.js';
@@ -102,6 +104,7 @@ export class AppModule {
         DebugController,
         MeController,
         AdminPessoasController,
+        AdminDiscordController,
       ],
       providers: [
         { provide: APP_ENV, useValue: env },
@@ -120,6 +123,7 @@ export class AppModule {
         StatusService,
         SessaoService,
         PapeisService,
+        DiscordSyncService,
         { provide: SUPABASE_AUTH_CLIENT, useClass: SupabaseAuthHttpClient },
         { provide: DISCORD_CLIENT, useClass: DiscordRestClient },
         DatabaseHealthIndicator,
