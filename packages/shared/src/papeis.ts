@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.js';
 import { papelSchema } from './auth.js';
 import { handleSchema } from './perfil.js';
 

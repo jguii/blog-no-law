@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.js';
 import { discordIdSchema, handleSchema } from './perfil.js';
 
 // Contratos do perfil público do membro (SDD, plano 03-13): GET /membros/:handle.

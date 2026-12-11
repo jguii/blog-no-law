@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.js';
 import { discordIdSchema } from './perfil.js';
 
 // Contratos de cargos/insígnias e da sincronização com o Discord (SDD).

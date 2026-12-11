@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.js';
 
 // Contrato único de handle, nome exibido e avatar (SDD). O banco repete as regras de formato em
 // CHECKs (profiles.handle, profiles.discord_id), e o teste de integração garante que continuam

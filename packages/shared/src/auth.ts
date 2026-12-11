@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.js';
 import { handleSchema } from './perfil.js';
 
 // Contrato único de papel, permissão e sessão (SDD): a API calcula e o web só lê.
