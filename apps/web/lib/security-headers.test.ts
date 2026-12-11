@@ -23,8 +23,8 @@ describe('securityHeaders: cabeçalhos globais da Fase 1', () => {
 });
 
 describe('securityHeaders: fora dos buscadores (D-22)', () => {
-  it('NOINDEX_ROUTES são /kit e /status', () => {
-    expect([...NOINDEX_ROUTES].join(',') === '/kit,/status').toBe(true);
+  it('NOINDEX_ROUTES são /kit, /status, /entrar/:path* e /admin/:path*', () => {
+    expect([...NOINDEX_ROUTES].join(',')).toBe('/kit,/status,/entrar/:path*,/admin/:path*');
   });
 
   for (const route of ['/kit', '/status']) {
@@ -153,6 +153,6 @@ describe('securityHeaders: noindex de conta e painel (D-13)', () => {
   }
 
   it('páginas públicas não ganham a regra', () => {
-    expect(NOINDEX_ROUTES.some((rota) => rota === '/sobre' || rota === '/(.*)')).toBe(false);
+    expect(securityHeaders().filter((regra) => regra.source === '/sobre')).toEqual([]);
   });
 });

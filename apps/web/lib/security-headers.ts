@@ -12,9 +12,10 @@ export type HeaderRule = {
   headers: { key: string; value: string }[];
 };
 
-// `/kit` e `/status` continuam públicos, mas ficam fora dos buscadores (D-22): a meta `robots` da
-// página e este cabeçalho dizem a mesma coisa por dois caminhos.
-export const NOINDEX_ROUTES = ['/kit', '/status'] as const;
+// `/kit` e `/status` continuam públicos, mas ficam fora dos buscadores (D-22); as rotas de conta e do
+// painel também (D-13). O `:path*` do Next cobre zero segmentos, então `/entrar` e `/admin` entram. A
+// meta `robots` da página e este cabeçalho dizem a mesma coisa por dois caminhos.
+export const NOINDEX_ROUTES = ['/kit', '/status', '/entrar/:path*', '/admin/:path*'] as const;
 
 // Os quatro cabeçalhos da Fase 1, com os mesmos valores.
 const BASE_HEADERS = [
