@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse } from '@blog/shared/auth';
 import type { SessaoWeb, SessaoWebLogada } from '@/lib/sessao';
-import { ContaItens } from './menu-conta';
+import { ContaItens, fechaPorClique, fechaPorFoco } from './menu-conta';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
 
@@ -87,5 +87,23 @@ describe('ContaItens: sessão confirmada (D-13, D-19)', () => {
     );
     expect(out).toContain('type="submit"');
     expect(out).not.toContain('role="menu"');
+  });
+});
+
+describe('fechar o menu da conta (D-22)', () => {
+  const dentro = {} as Node;
+  const fora = {} as Node;
+  const raiz = { contains: (n: Node | null) => n === dentro } as unknown as Element;
+
+  it('clique fora fecha, clique dentro não', () => {
+    expect(fechaPorClique(raiz, fora)).toBe(true);
+    expect(fechaPorClique(raiz, dentro)).toBe(false);
+    expect(fechaPorClique(null, fora)).toBe(false);
+  });
+
+  it('Tab que leva o foco para fora fecha; dentro ou sem destino não', () => {
+    expect(fechaPorFoco(raiz, fora)).toBe(true);
+    expect(fechaPorFoco(raiz, dentro)).toBe(false);
+    expect(fechaPorFoco(raiz, null)).toBe(false);
   });
 });
