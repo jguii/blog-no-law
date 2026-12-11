@@ -108,6 +108,7 @@ describe('erroApiSchema', () => {
       'bloqueio_indisponivel',
       'sincronizacao_recente',
       'nao_encontrado',
+      'conta_divergente',
     ]);
     for (const codigo of CODIGOS_ERRO) {
       expect(erroApiSchema.safeParse({ codigo }).success).toBe(true);
