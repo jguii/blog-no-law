@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fecharBanco, perfilPorDiscordId, resetIdentidade } from './support/db';
 import { CARGO_MEMBRO_ID, novoUsuario, resetDiscordFalso } from './support/discord';
+import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
 import { entrarComo } from './support/login';
 
 // @e2e de docs/bdd/login.feature.md. O GoTrue é real e o Discord é falso (03-03).
@@ -52,3 +53,16 @@ test('membro entra em /sobre, volta para /sobre com cookie de sessão seguro e p
     expect(decodificar(cookie.value), cookie.name).not.toContain('provider_token');
   }
 });
+
+for (const tema of TEMAS) {
+  test(`/entrar sem violação do axe no tema ${tema}`, async ({ page }) => {
+    await comTema(page, tema);
+    await page.goto('/entrar');
+    await expect(page.getByRole('heading', { level: 1, name: 'Entrar' })).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    await page.goto('/entrar?erro=falha');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+}
