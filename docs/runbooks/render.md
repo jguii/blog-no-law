@@ -19,16 +19,24 @@ Este repositório é público. Este documento cita variáveis e segredos só pel
 
 Só os nomes. Os valores vivem no painel da Render (e, para `DATABASE_URL`, no env file local fora do repositório).
 
-| Variável             | Papel                                                                                                                 |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`           | `production`                                                                                                          |
-| `DATABASE_URL`       | Conexão do runtime como `app_api` pelo pooler, forma canônica de TLS (`?sslmode=require`, ver `supabase-producao.md`) |
-| `TRUST_PROXY_HOPS`   | Número de proxies confiáveis à frente da API: `3` na Render, medido pela sonda (ver "Sonda do trust proxy")           |
-| `LOG_LEVEL`          | `info`                                                                                                                |
-| `SENTRY_DSN`         | DSN do projeto `blog-no-law-api`, copiado de Sentry -> Settings -> Projects -> `blog-no-law-api` -> Client Keys (DSN) |
-| `SENTRY_ENVIRONMENT` | `production`                                                                                                          |
-| `CORS_ORIGINS`       | Vazio na Fase 1; o domínio da Vercel entra no 01-12                                                                   |
-| `PORT`               | Injetada pela Render (a imagem assume `10000` por padrão)                                                             |
+| Variável                      | Papel                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                    | `production`                                                                                                          |
+| `DATABASE_URL`                | Conexão do runtime como `app_api` pelo pooler, forma canônica de TLS (`?sslmode=require`, ver `supabase-producao.md`) |
+| `TRUST_PROXY_HOPS`            | Número de proxies confiáveis à frente da API: `3` na Render, medido pela sonda (ver "Sonda do trust proxy")           |
+| `LOG_LEVEL`                   | `info`                                                                                                                |
+| `SENTRY_DSN`                  | DSN do projeto `blog-no-law-api`, copiado de Sentry -> Settings -> Projects -> `blog-no-law-api` -> Client Keys (DSN) |
+| `SENTRY_ENVIRONMENT`          | `production`                                                                                                          |
+| `CORS_ORIGINS`                | Vazio na Fase 1; o domínio da Vercel entra no 01-12                                                                   |
+| `PORT`                        | Injetada pela Render (a imagem assume `10000` por padrão)                                                             |
+| `SUPABASE_URL`                | URL do projeto Supabase (mesmo valor do env file local; não é segredo)                                                |
+| `SUPABASE_PUBLISHABLE_KEY`    | Chave publishable do Supabase (pública por desenho; a API a manda no `apikey` do `/auth/v1/user`)                     |
+| `DISCORD_BOT_TOKEN`           | Token do bot do clã (segredo; colado do arquivo local direto no painel, ver `discord.md`)                             |
+| `DISCORD_GUILD_ID`            | ID do servidor do clã                                                                                                 |
+| `DISCORD_MEMBER_ROLE_IDS`     | IDs dos cargos que fazem alguém ser membro, separados por vírgula                                                     |
+| `BOOTSTRAP_ADMIN_DISCORD_IDS` | ID(s) do primeiro admin; só promove enquanto não há admin (ver `discord.md`)                                          |
+
+`DISCORD_API_BASE` e `DISCORD_SYNC_ENABLED` **não** entram na Render: ficam no padrão do código. Na Fase 3 as seis variáveis acima entram por **Save only** (sem deploy); a imagem atual as ignora e a imagem da Fase 3 sai no plano 03-16.
 
 `DEBUG_ROUTES_ENABLED` **não** existe na Render: `/_debug/error` precisa responder 404 em produção (T-01-54). `verify-remote-api.sh` sem flag exige exatamente isso.
 
