@@ -28,7 +28,7 @@ export class MembrosService {
     if (!HANDLE_REGEX.test(handle)) throw naoEncontrado();
 
     const perfil = await this.prisma.profile.findUnique({ where: { handle } });
-    if (perfil === null) throw naoEncontrado();
+    if (perfil === null) return this.buscarAntigo(handle);
     const role = perfil.role as Papel;
     if (!temPerfilPublico({ role, clanMember: perfil.clanMember })) throw naoEncontrado();
 
@@ -49,6 +49,21 @@ export class MembrosService {
         insignias,
       },
     };
+  }
+
+  // D-20: `@` aposentado em profile_handles aponta para o `@` atual (o `profiles.handle` vence a
+  // busca, pois a tabela de antigos nunca é apagada). Perfil oculto continua sendo 404.
+  private async buscarAntigo(handle: string): Promise<RespostaMembro> {
+    const antigo = await this.prisma?.profileHandle.findUnique({
+      where: { handle },
+      include: { profile: true },
+    });
+    const dono = antigo?.profile;
+    if (dono === undefined) throw naoEncontrado();
+    if (!temPerfilPublico({ role: dono.role as Papel, clanMember: dono.clanMember })) {
+      throw naoEncontrado();
+    }
+    return { tipo: 'movido', handle: dono.handle };
   }
 
   // D-15, D-16: cargos visíveis, não gerenciados, da própria pessoa, do maior para o menor.

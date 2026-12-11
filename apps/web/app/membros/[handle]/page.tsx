@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { respostaMembroSchema, type PerfilPublico } from '@blog/shared/membros';
 import { Card, CardContent } from '@/components/ui/card';
 import { callApi } from '@/lib/api';
@@ -58,7 +58,7 @@ function Insignias({ insignias }: { insignias: PerfilPublico['insignias'] }) {
 export default async function PerfilPage({ params }: PerfilProps) {
   const { handle } = await params;
   const resposta = await carregar(handle);
-  if (resposta.tipo !== 'perfil') notFound();
+  if (resposta.tipo === 'movido') permanentRedirect(`/membros/@${resposta.handle}`);
   const { perfil } = resposta;
 
   return (
