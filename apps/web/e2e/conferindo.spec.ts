@@ -63,7 +63,11 @@ test('@e2e Passou de um minuto: segue logado como estava e avisa que o Discord n
 }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', 'o teto é o mesmo no celular; roda só no desktop');
   test.setTimeout(150_000);
-  const usuario = novoUsuario({ modo: 'lento', atrasoMs: 70_000 });
+  const usuario = novoUsuario({
+    membro: { cargos: [CARGO_MEMBRO_ID] },
+    modo: 'lento',
+    atrasoMs: 70_000,
+  });
   await clicarEntrar(page, usuario, '/regras');
 
   await page.waitForURL((url) => url.pathname === '/regras', { timeout: 100_000 });
