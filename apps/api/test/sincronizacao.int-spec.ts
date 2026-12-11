@@ -203,7 +203,6 @@ describe('sincronização com o Discord', () => {
   // ---- Task 2: rodada segura, claim atômico e rotina diária ----
 
   const OUTRO_ID = '777000111222333555';
-  const TERCEIRO_ID = '777000111222333666';
 
   const estadoSync = async () =>
     (
@@ -310,7 +309,7 @@ describe('sincronização com o Discord', () => {
     falsos.membrosDiscord.set(MEMBRO_ID, { modo: 'lento', ms: 300 });
 
     const [x, y] = await Promise.all([ressincronizar(admin.token), ressincronizar(admin.token)]);
-    expect([x.status, y.status].sort()).toEqual([200, 409]);
+    expect([x.status, y.status].sort((p, q) => p - q)).toEqual([200, 409]);
     const recusada = x.status === 409 ? x : y;
     expect(recusada.body).toMatchObject({ codigo: 'sincronizacao_recente' });
 
@@ -401,7 +400,7 @@ describe('sincronização com o Discord', () => {
       expect(historico.rows).toEqual([{ actor_kind: 'discord_sync' }]);
 
       await dono.query(
-        'UPDATE sync_state SET last_full_sync_at = NULL, last_full_sync_ended_at = NULL',
+        'UPDATE sync_state SET last_full_sync_at = NULL, last_full_sync_started_at = NULL, last_full_sync_ended_at = NULL',
       );
       falsos.chamadasDiscord.length = 0;
       await scheduler.talvezSincronizar();

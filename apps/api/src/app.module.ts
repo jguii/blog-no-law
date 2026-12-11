@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Writable } from 'node:stream';
 import { Module, type DynamicModule, type Provider } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { TerminusModule } from '@nestjs/terminus';
 import type { JWTVerifyGetKey } from 'jose';
@@ -13,6 +14,7 @@ import { RolesGuard } from './auth/roles.guard.js';
 import { APP_ENV, type AppEnv } from './config/env.js';
 import { DebugController } from './debug/debug.controller.js';
 import { DISCORD_CLIENT, DiscordRestClient } from './discord/discord.client.js';
+import { DiscordSyncScheduler } from './discord/discord-sync.scheduler.js';
 import { DiscordSyncService } from './discord/discord-sync.service.js';
 import { DatabaseHealthIndicator } from './health/database.indicator.js';
 import { HealthController } from './health/health.controller.js';
@@ -90,6 +92,10 @@ export class AppModule {
       module: AppModule,
       imports: [
         SentryModule.forRoot(),
+        // A rotina diária só existe com DISCORD_SYNC_ENABLED (D-02); testes e E2E ficam sem ela.
+        ...(env.DISCORD_SYNC_ENABLED && env.DATABASE_URL !== undefined
+          ? [ScheduleModule.forRoot()]
+          : []),
         TerminusModule,
         LoggerModule.forRoot({
           pinoHttp:
@@ -124,6 +130,9 @@ export class AppModule {
         SessaoService,
         PapeisService,
         DiscordSyncService,
+        ...(env.DISCORD_SYNC_ENABLED && env.DATABASE_URL !== undefined
+          ? [DiscordSyncScheduler]
+          : []),
         { provide: SUPABASE_AUTH_CLIENT, useClass: SupabaseAuthHttpClient },
         { provide: DISCORD_CLIENT, useClass: DiscordRestClient },
         DatabaseHealthIndicator,
