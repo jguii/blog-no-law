@@ -89,6 +89,12 @@ describe('escapeClosesMenu', () => {
 
 // D-22: abaixo de 768px a conta mora no painel ☰, depois da navegação.
 describe('ContaNoPainel (D-22)', () => {
+  it('não entra no HTML do painel fechado: o desktop não ganha um segundo menu de conta', () => {
+    const html = renderToStaticMarkup(<MobileMenu />);
+    expect(html.includes('Sua conta')).toBe(false);
+    expect(html.includes('menu-conta-painel')).toBe(false);
+  });
+
   const ME = {
     perfil: {
       handle: 'maria',

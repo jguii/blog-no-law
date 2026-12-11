@@ -6,6 +6,7 @@ import {
   registrarUsuario,
   resetDiscordFalso,
 } from './support/discord';
+import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
 import { entrarComo } from './support/login';
 
 // @e2e de docs/bdd/avisos.feature.md. O GoTrue é real e o Discord é falso (03-03).
@@ -139,3 +140,51 @@ test('@e2e Sair mostra a despedida e o ✕ fecha o aviso para sempre', async ({ 
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('aviso-sessao')).toHaveCount(0);
 });
+
+// Backstop E1 (UI-SPEC): o header cabe nas telas estreitas mais comuns, logado e deslogado, nos dois
+// temas, com o ☰ fechado e aberto.
+const LARGURAS = [320, 375, 412];
+const NOME_LONGO = `Nome${'muitolongo'.repeat(9)}Fim`.padEnd(100, 'm');
+
+async function semRolagemLateral(page: Page): Promise<void> {
+  const medidas = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    janela: window.innerWidth,
+  }));
+  expect(medidas.scroll).toBeLessThanOrEqual(medidas.janela);
+}
+
+for (const tema of TEMAS) {
+  for (const largura of LARGURAS) {
+    test(`@e2e Header cabe em ${largura}px no tema ${tema}, deslogado e logado`, async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(!isMobile, 'o ☰ só existe abaixo de 768px');
+      await comTema(page, tema);
+      await page.setViewportSize({ width: largura, height: 800 });
+      const abrir = page.getByRole('button', { name: 'Menu', exact: true });
+
+      await page.goto('/');
+      await expect(abrir).toBeVisible();
+      await semRolagemLateral(page);
+      await abrir.click();
+      await expect(page.locator(SECAO_CONTA)).toBeVisible();
+      await semRolagemLateral(page);
+
+      // Nome de 100 caracteres no Discord falso: quebra dentro do painel, sem rolagem lateral.
+      expect(NOME_LONGO).toHaveLength(100);
+      const usuario = novoUsuario({
+        globalName: NOME_LONGO,
+        membro: { cargos: [CARGO_MEMBRO_ID] },
+      });
+      await entrarComo(page, usuario);
+      await expect(page.getByTestId('aviso-sessao')).toBeVisible();
+      await semRolagemLateral(page);
+      await abrir.click();
+      await expect(page.locator(SECAO_CONTA).getByText(NOME_LONGO)).toBeVisible();
+      await semRolagemLateral(page);
+      await expectNoAxeViolations(page);
+    });
+  }
+}
