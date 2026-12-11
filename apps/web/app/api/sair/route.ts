@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { AVISO_COOKIE } from '@/lib/aviso';
 import { CONTA_COOKIE } from '@/lib/conta-cookie';
 import { authConfig, cookieOptionsFor, supabaseServer } from '@/lib/supabase/server';
 
@@ -25,5 +26,7 @@ export async function POST(request: Request) {
   for (const { name } of store.getAll()) {
     if (name.startsWith('sb-') || name === CONTA_COOKIE) store.set(name, '', apagar);
   }
+  // Despedida de uso único (AUTH-02): a capa lê e apaga, como os avisos do login.
+  store.set(AVISO_COOKIE, 'saiu', { ...cookieOptionsFor(config.siteUrl), maxAge: 300 });
   return NextResponse.redirect(new URL('/', config.siteUrl), 303);
 }
