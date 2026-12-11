@@ -123,4 +123,79 @@ describe('GET /membros/:handle (tracer)', () => {
     // O perfil nunca consulta o Discord: só o cache do banco.
     expect(falsos.chamadasDiscord).toHaveLength(0);
   });
+
+  // ---- Task 2: perfil oculto = inexistente, @ antigo, ordem ----
+
+  it('usuário comum, ex-membro sem papel e @ inexistente respondem o mesmo 404 (D-19, T-03-44)', async () => {
+    await criarPerfil('comum');
+    await criarPerfil('exmembro', { role: 'none', clanMember: false });
+
+    const respostas = await Promise.all([
+      buscar('comum'),
+      buscar('exmembro'),
+      buscar('nunca_existiu'),
+    ]);
+
+    for (const res of respostas) expect(res.status).toBe(404);
+    expect(respostas[0]!.text).toBe(respostas[2]!.text);
+    expect(respostas[1]!.text).toBe(respostas[2]!.text);
+    expect(respostas[2]!.body).toMatchObject({ codigo: 'nao_encontrado' });
+  });
+
+  it('moderador sem cargo tem perfil com papel moderator', async () => {
+    await criarPerfil('moda', { role: 'moderator' });
+    const res = await buscar('moda');
+    expect(res.status).toBe(200);
+    expect(res.body.perfil).toMatchObject({ handle: 'moda', papel: 'moderator', insignias: [] });
+  });
+
+  it('@ com maiúsculas acha o minúsculo; @ fora do padrão dá 404', async () => {
+    await criarPerfil('zeca', { clanMember: true });
+    expect((await buscar('ZeCa')).status).toBe(200);
+    for (const ruim of ['a', 'z%C3%A9', 'a'.repeat(40)]) {
+      const res = await buscar(ruim);
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ codigo: 'nao_encontrado' });
+    }
+  });
+
+  it('@ antigo de perfil público devolve movido; de perfil oculto devolve 404 (D-20)', async () => {
+    const publico = await criarPerfil('novo', { clanMember: true });
+    const oculto = await criarPerfil('atual_oculto');
+    await dono.query('INSERT INTO profile_handles (handle, profile_id) VALUES ($1, $2), ($3, $4)', [
+      'antigo',
+      publico,
+      'antigo_oculto',
+      oculto,
+    ]);
+
+    const movido = await buscar('antigo');
+    expect(movido.status).toBe(200);
+    expect(movido.body).toEqual({ tipo: 'movido', handle: 'novo' });
+
+    const escondido = await buscar('antigo_oculto');
+    const inexistente = await buscar('nunca_existiu');
+    expect(escondido.status).toBe(404);
+    expect(escondido.text).toBe(inexistente.text);
+  });
+
+  it('insígnias na ordem da posição, sem gerenciado e sem cargo que a pessoa não tem (D-15, D-16)', async () => {
+    const [c2, c9, c5, cg, fora] = [
+      '600000000000000012',
+      '600000000000000019',
+      '600000000000000015',
+      '600000000000000016',
+      '600000000000000017',
+    ];
+    await criarCargo(c2, 'Dois', 2);
+    await criarCargo(c9, 'Nove', 9);
+    await criarCargo(c5, 'Cinco', 5);
+    await criarCargo(cg, 'Bot', 12, { gerenciado: true });
+    await criarCargo(fora, 'Alheio', 20);
+    await criarPerfil('zeca', { clanMember: true, cargos: [c2, c9, c5, cg] });
+
+    const res = await buscar('zeca');
+    expect(res.status).toBe(200);
+    expect(res.body.perfil.insignias.map((i: { posicao: number }) => i.posicao)).toEqual([9, 5, 2]);
+  });
 });

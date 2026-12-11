@@ -41,3 +41,36 @@ test('@e2e Perfil de membro com avatar, nome e insígnias', async ({ page }) => 
   await expect(insignias.getByText('Veterano')).toBeVisible();
   await expect(insignias.getByText('Cargo Secreto')).toHaveCount(0);
 });
+
+test('@e2e Endereço antigo redireciona para o novo', async ({ page }) => {
+  const usuario = novoUsuario({ username: 'antigo', membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario);
+
+  // A pessoa troca de @ no Discord e entra de novo.
+  await page.context().clearCookies();
+  await entrarComo(page, { ...usuario, username: 'novo' });
+  await page.context().clearCookies();
+
+  await page.goto('/membros/@antigo');
+  await expect(page).toHaveURL(/\/membros\/@novo$/);
+  await expect(page.getByTestId('perfil-nome')).toBeVisible();
+});
+
+test('@e2e Usuário comum não tem perfil e vê a 404 do clã', async ({ page }) => {
+  const usuario = novoUsuario();
+  await entrarComo(page, usuario);
+
+  const resposta = await page.goto(`/membros/@${usuario.username}`);
+  expect(resposta?.status()).toBe(404);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Página não encontrada' }),
+  ).toBeVisible();
+});
+
+test('@e2e @ inexistente mostra a 404 do clã', async ({ page }) => {
+  const resposta = await page.goto('/membros/@ninguem');
+  expect(resposta?.status()).toBe(404);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Página não encontrada' }),
+  ).toBeVisible();
+});
