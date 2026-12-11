@@ -178,3 +178,34 @@ test('URL canônica: docker run recebe DATABASE_URL só pelo nome, porta em 127.
   );
   assertNoMarker(result);
 });
+
+test('docker run leva valores fictícios de auth e Discord exigidos em produção (03-17), com a conferência do Discord desligada', () => {
+  const ctx = setup(CANONICAL_URL);
+  const result = runSmoke(ctx);
+  const runs = dockerCalls(result.dockerLog, 'run');
+  assert.equal(runs.length, 1);
+  const tokens = runs[0].split(' ');
+  const envValue = (name) => {
+    const token = tokens.find((t, i) => tokens[i - 1] === '-e' && t.startsWith(`${name}=`));
+    return token === undefined ? undefined : token.slice(name.length + 1);
+  };
+  assert.match(
+    envValue('SUPABASE_URL') ?? '',
+    /^https:\/\/[^\s]+\.invalid$/,
+    'SUPABASE_URL https fictícia',
+  );
+  assert.ok(envValue('SUPABASE_PUBLISHABLE_KEY'), 'SUPABASE_PUBLISHABLE_KEY fictícia');
+  assert.ok(envValue('DISCORD_BOT_TOKEN'), 'DISCORD_BOT_TOKEN fictício');
+  assert.match(envValue('DISCORD_GUILD_ID') ?? '', /^\d{17,20}$/, 'DISCORD_GUILD_ID snowflake');
+  assert.match(
+    envValue('DISCORD_MEMBER_ROLE_IDS') ?? '',
+    /^\d{17,20}$/,
+    'DISCORD_MEMBER_ROLE_IDS snowflake',
+  );
+  assert.equal(
+    envValue('DISCORD_SYNC_ENABLED'),
+    'false',
+    'a imagem não pode chamar o Discord no smoke',
+  );
+  assertNoMarker(result);
+});
