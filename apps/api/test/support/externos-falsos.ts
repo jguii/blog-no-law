@@ -28,6 +28,21 @@ export type ModoDiscord =
   | { modo: 'falha'; status: number }
   | { modo: 'lento'; ms: number; user?: UsuarioDiscordFalso };
 
+export interface CargoFalso {
+  id: string;
+  name: string;
+  color?: number;
+  colors?: { primary_color: number };
+  position: number;
+  managed?: boolean;
+}
+
+// Estado da rota `GET /guilds/{guild}/roles`: lista de cargos ou um status de falha.
+export interface ServidorFalso {
+  cargos: CargoFalso[];
+  falha: number | null;
+}
+
 export interface Chamada {
   url: string;
   headers: IncomingMessage['headers'];
@@ -39,6 +54,7 @@ export interface ExternosFalsos {
   discordApiBase: string;
   usuariosSupabase: Map<string, RespostaSupabase>;
   membrosDiscord: Map<string, ModoDiscord>;
+  servidorDiscord: ServidorFalso;
   chamadasSupabase: Chamada[];
   chamadasDiscord: Chamada[];
   limpar(): void;
@@ -66,6 +82,7 @@ function encerrar(server: Server): Promise<void> {
 export async function iniciarExternosFalsos(guildId: string): Promise<ExternosFalsos> {
   const usuariosSupabase = new Map<string, RespostaSupabase>();
   const membrosDiscord = new Map<string, ModoDiscord>();
+  const servidorDiscord: ServidorFalso = { cargos: [], falha: null };
   const chamadasSupabase: Chamada[] = [];
   const chamadasDiscord: Chamada[] = [];
 
@@ -90,6 +107,11 @@ export async function iniciarExternosFalsos(guildId: string): Promise<ExternosFa
 
   const discord = createServer((req, res) => {
     chamadasDiscord.push({ url: req.url ?? '', headers: req.headers });
+    if (req.url === `/api/v10/guilds/${guildId}/roles`) {
+      if (servidorDiscord.falha === null) json(res, 200, servidorDiscord.cargos);
+      else json(res, servidorDiscord.falha, { message: 'falha simulada', code: 0 });
+      return;
+    }
     const membro = new RegExp(`^/api/v10/guilds/${guildId}/members/(\\d+)$`).exec(req.url ?? '');
     const usuario = /^\/api\/v10\/users\/(\d+)$/.exec(req.url ?? '');
     const id = membro?.[1] ?? usuario?.[1];
@@ -127,11 +149,14 @@ export async function iniciarExternosFalsos(guildId: string): Promise<ExternosFa
     discordApiBase: `http://127.0.0.1:${portaDiscord}/api`,
     usuariosSupabase,
     membrosDiscord,
+    servidorDiscord,
     chamadasSupabase,
     chamadasDiscord,
     limpar() {
       usuariosSupabase.clear();
       membrosDiscord.clear();
+      servidorDiscord.cargos = [];
+      servidorDiscord.falha = null;
       chamadasSupabase.length = 0;
       chamadasDiscord.length = 0;
     },

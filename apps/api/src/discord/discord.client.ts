@@ -1,7 +1,7 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { DiscordAPIError, REST } from '@discordjs/rest';
 import { Routes } from 'discord-api-types/v10';
-import type { APIGuildMember, APIUser } from 'discord-api-types/v10';
+import type { APIGuildMember, APIRole, APIUser } from 'discord-api-types/v10';
 import { APP_ENV, type AppEnv } from '../config/env.js';
 
 export const DISCORD_CLIENT = Symbol('DISCORD_CLIENT');
@@ -28,8 +28,19 @@ export type ResultadoMembro =
   | { tipo: 'fora' }
   | { tipo: 'falha'; motivo: MotivoFalha };
 
+export interface CargoDoServidor {
+  id: string;
+  name: string;
+  colorPrimary: number;
+  position: number;
+  managed: boolean;
+}
+
+export type ResultadoCargos = CargoDoServidor[] | { tipo: 'falha'; motivo: MotivoFalha };
+
 export interface DiscordClient {
   buscarMembro(discordId: string): Promise<ResultadoMembro>;
+  listarCargos(): Promise<ResultadoCargos>;
   buscarUsuario(discordId: string): Promise<UsuarioDiscord | null | 'falha'>;
 }
 
@@ -104,6 +115,26 @@ export class DiscordRestClient implements DiscordClient {
     } catch (error) {
       if (error instanceof DiscordAPIError && error.code === UNKNOWN_MEMBER)
         return { tipo: 'fora' };
+      this.restaurarToken();
+      return { tipo: 'falha', motivo: motivoDoErro(error) };
+    }
+  }
+
+  // Cargos do servidor (nome, cor, posição): `GET /guilds/{id}/roles`, sem intent privilegiada.
+  async listarCargos(): Promise<ResultadoCargos> {
+    if (this.rest === null || this.guildId === undefined) return { tipo: 'falha', motivo: 'token' };
+    try {
+      const cargos = (await this.rest.get(Routes.guildRoles(this.guildId))) as APIRole[];
+      if (!Array.isArray(cargos)) return { tipo: 'falha', motivo: 'servidor' };
+      return cargos.map((cargo) => ({
+        id: cargo.id,
+        name: cargo.name,
+        // `colors.primary_color` é o campo novo; `color` está obsoleto e fica de reserva.
+        colorPrimary: cargo.colors?.primary_color ?? cargo.color ?? 0,
+        position: cargo.position,
+        managed: cargo.managed ?? false,
+      }));
+    } catch (error) {
       this.restaurarToken();
       return { tipo: 'falha', motivo: motivoDoErro(error) };
     }

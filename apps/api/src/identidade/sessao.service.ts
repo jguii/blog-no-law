@@ -16,7 +16,8 @@ import { APP_ENV, type AppEnv } from '../config/env.js';
 import { DISCORD_CLIENT, type DiscordClient } from '../discord/discord.client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SUPABASE_AUTH_CLIENT, type SupabaseAuthClient } from '../supabase/supabase-auth.client.js';
-import { aplicarConferencia, type ResultadoConferencia } from './conferencia.js';
+import type { ResultadoConferencia } from './conferencia.js';
+import { persistirConferencia } from './persistir-conferencia.js';
 import { paraMeResponse } from './perfil-resposta.js';
 
 @Injectable()
@@ -81,51 +82,17 @@ export class SessaoService {
         await tx.$queryRaw`SELECT id FROM profiles WHERE auth_user_id = ${sub}::uuid FOR UPDATE`;
         const perfil = await tx.profile.findUniqueOrThrow({ where: { authUserId: sub } });
 
-        const conferido = aplicarConferencia(
+        const role = await this.bootstrap(tx, perfil, discordId);
+        const { perfil: atualizado, conferencia } = await persistirConferencia(
+          tx,
           perfil,
           resultado,
-          { cargosMembro: this.env.DISCORD_MEMBER_ROLE_IDS },
-          new Date(),
+          { ator: 'login', cargosMembro: this.env.DISCORD_MEMBER_ROLE_IDS, roleNovo: role },
         );
-        if (resultado.tipo === 'falha') {
-          // O id interno basta para achar a pessoa; nunca o token (D-04, T-03-21).
-          this.logger.warn(`Conferência mantida: perfil=${perfil.id} motivo=${resultado.motivo}`);
-        }
-        const { handleCandidato, ...campos } = conferido.campos;
-        const handle = await this.resolverHandle(tx, perfil, handleCandidato);
-        const role = await this.bootstrap(tx, perfil, discordId);
-
-        const atualizado = await tx.profile.update({
-          where: { id: perfil.id },
-          data: { ...campos, handle, ...(role === null ? {} : { role }) },
-        });
-        if (role !== null) {
-          await tx.roleChange.create({
-            data: {
-              actorKind: 'bootstrap',
-              targetProfileId: perfil.id,
-              kind: 'role',
-              fromValue: perfil.role,
-              toValue: role,
-            },
-          });
-        }
-        if (conferido.mudancaDeMembro !== null) {
-          const entrou = conferido.mudancaDeMembro === 'entrou';
-          await tx.roleChange.create({
-            data: {
-              actorKind: 'discord_sync',
-              targetProfileId: perfil.id,
-              kind: 'membership',
-              fromValue: entrou ? 'none' : 'member',
-              toValue: entrou ? 'member' : 'none',
-            },
-          });
-        }
         return {
           ...paraMeResponse(atualizado, this.env.DISCORD_GUILD_ID ?? ''),
           primeiroLogin,
-          conferencia: conferido.conferencia,
+          conferencia,
         };
       },
       { timeout: 10_000 },
@@ -145,27 +112,6 @@ export class SessaoService {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('identidade:admins'))`;
     const admins = await tx.profile.count({ where: { role: 'admin' } });
     return admins === 0 ? 'admin' : null;
-  }
-
-  // D-20: o `@` antigo fica guardado para redirecionar e quem estava com o `@` novo cai para u<id>.
-  private async resolverHandle(
-    tx: Prisma.TransactionClient,
-    perfil: { id: string; handle: string },
-    candidato: string | undefined,
-  ): Promise<string> {
-    if (candidato === undefined || candidato === perfil.handle) return perfil.handle;
-    const dono = await tx.profile.findUnique({ where: { handle: candidato } });
-    if (dono !== null && dono.id !== perfil.id) {
-      await tx.profile.update({ where: { id: dono.id }, data: { handle: `u${dono.discordId}` } });
-    }
-    // O `@` provisório u<id> nunca vira redirecionamento. O app_api não apaga linhas de
-    // profile_handles; o `@` atual de um perfil sempre vence o redirecionamento na busca.
-    if (!/^u\d+$/.test(perfil.handle)) {
-      await tx.$executeRaw`
-        INSERT INTO profile_handles (handle, profile_id) VALUES (${perfil.handle}, ${perfil.id}::uuid)
-        ON CONFLICT (handle) DO UPDATE SET profile_id = EXCLUDED.profile_id, retired_at = now()`;
-    }
-    return candidato;
   }
 
   async lerMe(sub: string): Promise<MeResponse> {
