@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { conferirSessaoNaApi } from '@/lib/api';
-import { AVISO_COOKIE, avisoDoLogin } from '@/lib/aviso';
+import { AVISO_COOKIE, avisoDoLogin, desfechoDoLogin } from '@/lib/aviso';
 import { CONTA_COOKIE, CONTA_COOKIE_MAX_AGE_S, codificarConta } from '@/lib/conta-cookie';
 import { caminhoSeguro } from '@/lib/safe-next';
 import { authConfig, cookieOptionsFor, supabaseServer } from '@/lib/supabase/server';
 
 // Volta do Discord: troca o código, tira o `provider_token` do cookie, confere a pessoa na API e a
-// devolve ao destino guardado. No tracer qualquer falha vai a `/entrar?erro=falha`; os demais desfechos
-// (aviso do primeiro login, cancelado detalhado, limite, API lenta) são do 03-19.
+// devolve ao destino guardado. Os desfechos de erro
+// (recusa, limite, API lenta) saem de `desfechoDoLogin`.
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const para = (caminho: string) => NextResponse.redirect(new URL(caminho, request.url), 302);
@@ -30,7 +30,14 @@ export async function GET(request: Request) {
   if (erroSessao) return para('/entrar?erro=falha');
 
   const conferencia = await conferirSessaoNaApi(data.session.access_token, 8000);
-  if (!conferencia.ok) return para('/entrar?erro=falha');
+  const desfecho = desfechoDoLogin(conferencia);
+  if (desfecho.tipo === 'erro') {
+    // A API recusou ou limitou: não deixa a pessoa meio logada, sem perfil.
+    await sb.auth.signOut({ scope: 'local' });
+    return para(desfecho.erro === 'limite' ? '/entrar?erro=limite' : '/entrar?erro=falha');
+  }
+  // API lenta ou fora: a tela de espera (03-12) refaz a conferência e usa o `nl_next` guardado.
+  if (desfecho.tipo === 'conferindo' || !conferencia.ok) return para('/entrar/conferindo');
 
   const store = await cookies();
   const next = caminhoSeguro(store.get('nl_next')?.value);
