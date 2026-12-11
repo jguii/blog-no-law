@@ -132,7 +132,7 @@ Plans:
   3. Visitante sem login navega por todas as páginas públicas, e qualquer ação de escrita o convida a entrar com Discord. A API recusa chamadas sem token, com token expirado ou forjado, ou com algoritmo, issuer ou audience errados.
   4. Admin promove e rebaixa usuários entre membro, moderador e admin num painel do blog. Remover o último admin é bloqueado com mensagem clara. As permissões vêm do banco do blog, nunca do token.
   5. Os cenários BDD de login, logout, gate de membro e painel de papéis rodam como E2E na CI (com Discord simulado) e passam, junto com testes negativos de JWT. O login funciona em produção com o Discord real.
-**Plans**: 6/25 plans executed
+**Plans**: 8/25 plans executed
 
 Plans:
 **Wave 1**
@@ -147,8 +147,8 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [x] 03-05-PLAN.md — Política de Privacidade para o login com Discord, com o checkpoint do texto (D-28)
-- [ ] 03-07-PLAN.md — Papéis na API: guard de admin, rotas do painel, último admin e histórico
-- [ ] 03-09-PLAN.md — Login no web: `/entrar`, início do OAuth, callback com PKCE e cookies httpOnly
+- [x] 03-07-PLAN.md — Papéis na API: guard de admin, rotas do painel, último admin e histórico
+- [x] 03-09-PLAN.md — Login no web: `/entrar`, início do OAuth, callback com PKCE e cookies httpOnly
 - [ ] 03-18-PLAN.md — Bordas dos clientes do Discord e do Supabase contra servidores falsos (429, prazo, 404, identidade)
 
 **Wave 4** *(blocked on Wave 3 completion)*
@@ -291,7 +291,7 @@ As fases rodam em ordem numérica: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. 
 |-------|----------------|--------|-----------|
 | 1. Esqueleto no ar com testes e CI | 14/14 | Complete    | 2026-11-26 |
 | 2. Identidade visual No Law | 14/14 | Complete    | 2026-11-29 |
-| 3. Login com Discord e controle de acesso | 6/25 | In Progress | - |
+| 3. Login com Discord e controle de acesso | 8/25 | In Progress | - |
 | 4. Publicar e moderar posts | 0/TBD | Not started | - |
 | 5. Imagens e YouTube nos posts | 0/TBD | Not started | - |
 | 6. Explorar, perfis e acervo | 0/TBD | Not started | - |

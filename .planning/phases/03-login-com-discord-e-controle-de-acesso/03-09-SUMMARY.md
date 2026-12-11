@@ -112,3 +112,7 @@ Nenhum. Mitigações aplicadas: T-03-30 (`caminhoSeguro` + `redirectTo` do `SITE
 ## Self-Check: PASSED
 
 Arquivos e os 4 commits conferidos no branch `gsd-wt-03-09`.
+
+## Verificação posterior do orquestrador (2026-12-11)
+
+O E2E do axe de `/entrar`, que não rodou na execução, foi rodado depois da junção com `bash scripts/e2e-local.sh e2e/login.spec.ts`. Ele falhou por um defeito do teste: `getByRole('alert')` também pegava o anunciador de rotas do Next (`#__next-route-announcer__`). O seletor foi filtrado pelo texto da caixa de erro (commit `fix(03-09)`). Resultado: 6 passaram, `E2E_LOCAL_OK`, e o axe ficou limpo nos dois temas, em desktop e mobile, com e sem erro.
