@@ -46,7 +46,10 @@ test('@e2e No celular o ☰ mostra a conta de quem entrou', async ({ page, isMob
   await expect(conta.getByRole('button', { name: 'Sair' })).toBeVisible();
 });
 
-test('@e2e No celular o ☰ mostra Entrar com Discord para visitante', async ({ page, isMobile }) => {
+test('@e2e No celular o ☰ mostra Entrar com Discord para visitante', async ({
+  page,
+  isMobile,
+}) => {
   test.skip(!isMobile, 'o ☰ só existe abaixo de 768px');
   await page.goto('/');
 

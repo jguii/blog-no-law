@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse } from '@blog/shared/auth';
-import { resolverSessao, sessaoWebSchema } from './sessao';
+import { resolverSessao, sessaoWebSchema, tipoDeAviso } from './sessao';
 
 const ME: MeResponse = {
   perfil: {
@@ -142,5 +142,36 @@ describe('sessaoWebSchema', () => {
       papel: 'admin',
     });
     expect(r.success && 'papel' in r.data).toBe(false);
+  });
+});
+
+describe('sessaoWebSchema: aviso de uso único (D-23)', () => {
+  it('deixa o aviso passar com o tipo e o convite', () => {
+    const r = sessaoWebSchema.safeParse({
+      estado: 'deslogado',
+      aviso: { tipo: 'membro', convite: null },
+    });
+    expect(r).toEqual({
+      success: true,
+      data: { estado: 'deslogado', aviso: { tipo: 'membro', convite: null } },
+    });
+  });
+
+  it('descarta aviso com tipo desconhecido sem derrubar a sessão (T-03-39)', () => {
+    const r = sessaoWebSchema.safeParse({
+      estado: 'deslogado',
+      aviso: { tipo: '<img src=x onerror=alert(1)>', convite: null },
+    });
+    expect(r).toEqual({ success: true, data: { estado: 'deslogado' } });
+  });
+});
+
+describe('tipoDeAviso', () => {
+  it('aceita só os tipos da lista fechada', () => {
+    expect(tipoDeAviso('membro')).toBe('membro');
+    expect(tipoDeAviso('saiu')).toBe('saiu');
+    expect(tipoDeAviso('qualquer coisa')).toBeNull();
+    expect(tipoDeAviso('')).toBeNull();
+    expect(tipoDeAviso(undefined)).toBeNull();
   });
 });
