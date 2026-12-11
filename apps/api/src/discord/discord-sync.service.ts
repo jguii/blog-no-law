@@ -6,7 +6,11 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { ResultadoSincronizacao, Sincronizacao } from '@blog/shared/insignias';
+import type {
+  InsigniasResponse,
+  ResultadoSincronizacao,
+  Sincronizacao,
+} from '@blog/shared/insignias';
 import { APP_ENV, type AppEnv } from '../config/env.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { ResultadoConferencia } from '../identidade/conferencia.js';
@@ -47,6 +51,38 @@ export class DiscordSyncService {
       ultimaConferenciaGeral: linha?.lastFullSyncAt?.toISOString() ?? null,
       cargosLidosEm: linha?.lastRolesSyncAt?.toISOString() ?? null,
     };
+  }
+
+  // Cargos que podem virar insígnia (D-15): os gerenciados (bots, integrações) nunca entram.
+  // Ordem da hierarquia do Discord, posição maior primeiro (D-16).
+  async listarInsignias(): Promise<InsigniasResponse> {
+    const prisma = this.banco();
+    const [cargos, estado] = await Promise.all([
+      prisma.discordRole.findMany({
+        where: { managed: false },
+        orderBy: [{ position: 'desc' }, { id: 'asc' }],
+      }),
+      prisma.syncState.findUnique({ where: { id: 1 } }),
+    ]);
+    return {
+      cargos: cargos.map((cargo) => ({
+        id: cargo.id,
+        nome: cargo.name,
+        cor: cargo.colorPrimary,
+        posicao: cargo.position,
+        visivel: cargo.showBadge,
+        daMembro: this.env.DISCORD_MEMBER_ROLE_IDS.includes(cargo.id),
+      })),
+      lidosEm: estado?.lastRolesSyncAt?.toISOString() ?? null,
+    };
+  }
+
+  // Grava a escolha numa transação só; ID gerenciado ou desconhecido simplesmente não casa.
+  async salvarInsignias(visiveis: string[]): Promise<InsigniasResponse> {
+    await this.banco().$executeRaw`
+      UPDATE discord_roles SET show_badge = (id = ANY(${visiveis}::text[]))
+       WHERE managed = false`;
+    return this.listarInsignias();
   }
 
   // Devolve `null` só quando a rotina não consegue a vez (outra rodada em andamento); o admin recebe 409.

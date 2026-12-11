@@ -147,3 +147,27 @@ describe('DiscordRestClient.buscarUsuario', () => {
     expect(await criar().buscarUsuario(MEMBRO)).toBe('falha');
   });
 });
+
+describe('DiscordRestClient.listarCargos', () => {
+  it('prefere colors.primary_color e cai para color quando não há colors', async () => {
+    resposta = {
+      status: 200,
+      body: [
+        { id: 'r1', name: 'Novo', color: 1, colors: { primary_color: 0xabcdef }, position: 4 },
+        { id: 'r2', name: 'Velho', color: 0x123456, position: 3, managed: true },
+        { id: 'r3', name: 'Sem cor', position: 1 },
+      ],
+    };
+    expect(await criar().listarCargos()).toEqual([
+      { id: 'r1', name: 'Novo', colorPrimary: 0xabcdef, position: 4, managed: false },
+      { id: 'r2', name: 'Velho', colorPrimary: 0x123456, position: 3, managed: true },
+      { id: 'r3', name: 'Sem cor', colorPrimary: 0, position: 1, managed: false },
+    ]);
+    expect(chamadas[0]?.url).toContain(`/guilds/${GUILD}/roles`);
+  });
+
+  it('403 vira falha com motivo acesso', async () => {
+    resposta = { status: 403, body: { message: 'Missing Access', code: 50001 } };
+    expect(await criar().listarCargos()).toEqual({ tipo: 'falha', motivo: 'acesso' });
+  });
+});
