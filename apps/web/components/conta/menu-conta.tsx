@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Avatar } from '@/components/conta/avatar';
 import { BotaoEntrar } from '@/components/conta/botao-entrar';
 import { ChevronDownIcon } from '@/components/icons';
-import { escapeClosesMenu } from '@/components/mobile-menu';
+import { escapeClosesMenu } from '@/components/menu-teclado';
 import { navItemClassName } from '@/lib/nav';
 import { sessaoWebSchema, type SessaoWeb, type SessaoWebLogada } from '@/lib/sessao';
 import { cn } from '@/lib/utils';
@@ -50,6 +50,10 @@ export function avatarDe(sessao: SessaoWebLogada): string | null {
   return sessao.confirmada ? sessao.me.perfil.avatarUrl : sessao.avatarUrl;
 }
 
+export function handleDe(sessao: SessaoWebLogada): string | null {
+  return sessao.confirmada ? sessao.me.perfil.handle : sessao.handle;
+}
+
 // Só a sessão confirmada diz o papel (D-30): a não confirmada nunca ganha linha de papel.
 export function linhaDePapel(sessao: SessaoWebLogada): string | null {
   if (!sessao.confirmada) return null;
@@ -90,7 +94,12 @@ export function ContaItens({
   return (
     <>
       <div className="flex items-center gap-3 p-2">
-        <Avatar src={avatarDe(sessao)} nome={nomeDe(sessao)} tamanho={32} />
+        <Avatar
+          src={avatarDe(sessao)}
+          nome={nomeDe(sessao)}
+          handle={handleDe(sessao)}
+          tamanho={32}
+        />
         <div className="min-w-0 text-label">
           <p className="font-bold [overflow-wrap:anywhere]">{nomeDe(sessao)}</p>
           {papel ? <p className="text-muted-foreground">{papel}</p> : null}
@@ -128,6 +137,17 @@ export function ContaItens({
   );
 }
 
+// Clique fora do menu fecha (D-22); `alvo` é onde o clique caiu.
+export function fechaPorClique(raiz: Element | null, alvo: Node | null): boolean {
+  return raiz !== null && alvo !== null && !raiz.contains(alvo);
+}
+
+// Tab (ou qualquer troca de foco) que leva o foco para fora do menu fecha. Sem destino (clique em área
+// não focável do próprio painel) não fecha.
+export function fechaPorFoco(raiz: Element | null, destino: Node | null): boolean {
+  return raiz !== null && destino !== null && !raiz.contains(destino);
+}
+
 // Conta no header (D-22). Desconhecido: espaço reservado de 44x44 sem salto de layout. Deslogado:
 // "Entrar com Discord". Logado: gatilho com avatar, nome e chevron que abre o menu. É um disclosure
 // como o ☰, sem papel ARIA de menu.
@@ -146,8 +166,15 @@ export function MenuConta() {
         gatilho.current?.focus();
       }
     }
+    function aoClicar(event: PointerEvent) {
+      if (fechaPorClique(raiz.current, event.target as Node | null)) setAberto(false);
+    }
     document.addEventListener('keydown', aoTeclar);
-    return () => document.removeEventListener('keydown', aoTeclar);
+    document.addEventListener('pointerdown', aoClicar);
+    return () => {
+      document.removeEventListener('keydown', aoTeclar);
+      document.removeEventListener('pointerdown', aoClicar);
+    };
   }, [aberto]);
 
   if (sessao === null) {
@@ -160,7 +187,13 @@ export function MenuConta() {
   if (sessao.estado === 'deslogado') return <BotaoEntrar variante="faixa" />;
 
   return (
-    <div ref={raiz} className="relative">
+    <div
+      ref={raiz}
+      className="relative"
+      onBlur={(event) => {
+        if (fechaPorFoco(raiz.current, event.relatedTarget)) setAberto(false);
+      }}
+    >
       <button
         type="button"
         ref={gatilho}
@@ -173,7 +206,12 @@ export function MenuConta() {
           aberto && 'bg-accent',
         )}
       >
-        <Avatar src={avatarDe(sessao)} nome={nomeDe(sessao)} tamanho={32} />
+        <Avatar
+          src={avatarDe(sessao)}
+          nome={nomeDe(sessao)}
+          handle={handleDe(sessao)}
+          tamanho={32}
+        />
         <span className="sr-only">Menu da conta: </span>
         <span className="sr-only max-w-40 truncate lg:not-sr-only">{nomeDe(sessao)}</span>
         <ChevronDownIcon />

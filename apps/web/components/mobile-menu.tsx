@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BotaoEntrar } from '@/components/conta/botao-entrar';
 import { ContaItens, useSessao } from '@/components/conta/menu-conta';
 import { CloseIcon, MenuIcon } from '@/components/icons';
+import { escapeClosesMenu } from '@/components/menu-teclado';
 import { NavLinks } from '@/components/nav-links';
 import type { SessaoWeb } from '@/lib/sessao';
 
@@ -17,11 +18,7 @@ type MobileMenuProps = {
 // que sobra da janela, para um celular deitado não cortar o último item.
 const PANEL_MAX_HEIGHT = 'max-h-[calc(100dvh-4.375rem)]';
 
-// Esc só vale quando o foco está dentro do contêiner do menu (faixa): com o foco em outro ponto
-// da página, ele não fecha o painel nem leva o foco de volta ao ☰ (IN-02).
-export function escapeClosesMenu(key: string, root: Element | null, active: Node | null): boolean {
-  return key === 'Escape' && root !== null && active !== null && root.contains(active);
-}
+export { escapeClosesMenu };
 
 // Seção "Sua conta" do painel (D-22): abaixo de 768px toda a conta mora aqui. Desconhecido: bloco de 52px
 // vazio (sem salto); deslogado: "Entrar com Discord" de largura total; logado: a identidade e os mesmos
