@@ -93,6 +93,14 @@ describe('sincronização com o Discord', () => {
       .get('/admin/sincronizacao')
       .set('Authorization', `Bearer ${token}`);
 
+  const insignias = (token: string) =>
+    request(app.getHttpServer()).get('/admin/insignias').set('Authorization', `Bearer ${token}`);
+  const salvarInsignias = (token: string, corpo: unknown) =>
+    request(app.getHttpServer())
+      .put('/admin/insignias')
+      .set('Authorization', `Bearer ${token}`)
+      .send(corpo as object);
+
   const limparPerfis = async (): Promise<void> => {
     await dono.query('BEGIN');
     await dono.query('SET LOCAL session_replication_role = replica');
@@ -368,6 +376,97 @@ describe('sincronização com o Discord', () => {
         show_badge: true,
       },
     ]);
+  });
+
+  describe('insígnias (D-15, D-16)', () => {
+    const BAIXO = '300000000000000001';
+    const ALTO = '300000000000000002';
+    const GERENCIADO = '300000000000000003';
+    const DESCONHECIDO = '300000000000000099';
+
+    async function semear(): Promise<void> {
+      await dono.query(
+        `INSERT INTO discord_roles (id, name, color_primary, position, managed, show_badge) VALUES
+           ($1, 'Baixo', 255, 2, false, false),
+           ($2, 'Alto', 65280, 9, false, true),
+           ($3, 'Bot', 1, 5, true, false),
+           ($4, 'Membro', 0, 4, false, false)`,
+        [BAIXO, ALTO, GERENCIADO, CARGO_MEMBRO],
+      );
+      await dono.query('UPDATE sync_state SET last_roles_sync_at = now() WHERE id = 1');
+    }
+
+    it('GET lista só os não gerenciados, da posição maior para a menor, com marcas e lidosEm', async () => {
+      const admin = await entrarComo(ADMIN_ID, { username: 'chefe' });
+      await semear();
+      const res = await insignias(admin.token);
+      expect(res.status).toBe(200);
+      expect(res.body.cargos).toEqual([
+        { id: ALTO, nome: 'Alto', cor: 65280, posicao: 9, visivel: true, daMembro: false },
+        { id: CARGO_MEMBRO, nome: 'Membro', cor: 0, posicao: 4, visivel: false, daMembro: true },
+        { id: BAIXO, nome: 'Baixo', cor: 255, posicao: 2, visivel: false, daMembro: false },
+      ]);
+      expect(typeof res.body.lidosEm).toBe('string');
+    });
+
+    it('GET sem leitura de cargos devolve lista vazia e lidosEm nulo', async () => {
+      const admin = await entrarComo(ADMIN_ID, { username: 'chefe' });
+      const res = await insignias(admin.token);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ cargos: [], lidosEm: null });
+    });
+
+    it('PUT marca os escolhidos, desmarca o resto e ignora gerenciado e desconhecido', async () => {
+      const admin = await entrarComo(ADMIN_ID, { username: 'chefe' });
+      await semear();
+      const res = await salvarInsignias(admin.token, {
+        visiveis: [BAIXO, GERENCIADO, DESCONHECIDO],
+      });
+      expect(res.status).toBe(200);
+      expect(
+        res.body.cargos.map((c: { id: string; visivel: boolean }) => [c.id, c.visivel]),
+      ).toEqual([
+        [ALTO, false],
+        [CARGO_MEMBRO, false],
+        [BAIXO, true],
+      ]);
+      const linhas = await dono.query('SELECT id, show_badge FROM discord_roles ORDER BY id');
+      expect(linhas.rows.filter((l) => l.show_badge).map((l) => l.id)).toEqual([BAIXO]);
+      const naoGerenciado = await dono.query(`SELECT 1 FROM discord_roles WHERE id = $1`, [
+        DESCONHECIDO,
+      ]);
+      expect(naoGerenciado.rowCount).toBe(0);
+    });
+
+    it('PUT com lista vazia oculta todas', async () => {
+      const admin = await entrarComo(ADMIN_ID, { username: 'chefe' });
+      await semear();
+      const res = await salvarInsignias(admin.token, { visiveis: [] });
+      expect(res.status).toBe(200);
+      const linhas = await dono.query('SELECT 1 FROM discord_roles WHERE show_badge');
+      expect(linhas.rowCount).toBe(0);
+    });
+
+    it('PUT com chave extra ou ID inválido é 400 e não grava', async () => {
+      const admin = await entrarComo(ADMIN_ID, { username: 'chefe' });
+      await semear();
+      expect((await salvarInsignias(admin.token, { visiveis: [], extra: 1 })).status).toBe(400);
+      expect((await salvarInsignias(admin.token, { visiveis: ['abc'] })).status).toBe(400);
+      expect((await salvarInsignias(admin.token, {})).status).toBe(400);
+      const alto = await dono.query('SELECT show_badge FROM discord_roles WHERE id = $1', [ALTO]);
+      expect(alto.rows[0].show_badge).toBe(true);
+    });
+
+    it('moderador recebe 403 em GET e PUT e nada muda', async () => {
+      await entrarComo(ADMIN_ID, { username: 'chefe' });
+      const mod = await entrarComo('888000000000000001', { username: 'moda' });
+      await dono.query(`UPDATE profiles SET role = 'moderator' WHERE id = $1`, [mod.id]);
+      await semear();
+      expect((await insignias(mod.token)).status).toBe(403);
+      expect((await salvarInsignias(mod.token, { visiveis: [BAIXO] })).status).toBe(403);
+      const alto = await dono.query('SELECT show_badge FROM discord_roles WHERE id = $1', [ALTO]);
+      expect(alto.rows[0].show_badge).toBe(true);
+    });
   });
 
   describe('rotina diária', () => {
