@@ -5,7 +5,13 @@ import { Pool } from 'pg';
 const URL_ADMIN =
   process.env.E2E_ADMIN_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54329/blog_e2e';
 
-const pool = new Pool({ connectionString: URL_ADMIN, max: 2 });
+// O pool nasce no primeiro uso e renasce depois de `fecharBanco()`: vários specs de identidade rodam no
+// mesmo worker, e cada um fecha o pool no seu `afterAll`.
+let instancia: Pool | null = null;
+function pool(): Pool {
+  instancia ??= new Pool({ connectionString: URL_ADMIN, max: 2 });
+  return instancia;
+}
 
 export type PerfilLinha = {
   id: string;
@@ -26,7 +32,7 @@ export type PerfilLinha = {
 // continuam ligados. O reset precisa desligá-los porque o histórico é só de inserção e o último admin
 // é protegido por trigger.
 export async function resetIdentidade(): Promise<void> {
-  const cliente = await pool.connect();
+  const cliente = await pool().connect();
   try {
     await cliente.query('BEGIN');
     await cliente.query('ALTER TABLE profiles DISABLE TRIGGER USER');
@@ -49,7 +55,7 @@ export async function resetIdentidade(): Promise<void> {
 
 // Promove (criando o perfil se preciso) o dono do ID do Discord a admin, sem passar pela API.
 export async function tornarAdmin(discordId: string): Promise<void> {
-  await pool.query(
+  await pool().query(
     `INSERT INTO profiles (auth_user_id, discord_id, handle, display_name, role)
      VALUES (gen_random_uuid(), $1, $2, $3, 'admin')
      ON CONFLICT (discord_id) DO UPDATE SET role = 'admin'`,
@@ -58,7 +64,7 @@ export async function tornarAdmin(discordId: string): Promise<void> {
 }
 
 export async function perfilPorDiscordId(discordId: string): Promise<PerfilLinha | null> {
-  const { rows } = await pool.query<PerfilLinha>('SELECT * FROM profiles WHERE discord_id = $1', [
+  const { rows } = await pool().query<PerfilLinha>('SELECT * FROM profiles WHERE discord_id = $1', [
     discordId,
   ]);
   return rows[0] ?? null;
@@ -66,7 +72,7 @@ export async function perfilPorDiscordId(discordId: string): Promise<PerfilLinha
 
 // Histórico de mudanças do perfil (mais antigo primeiro).
 export async function historicoDe(discordId: string) {
-  const { rows } = await pool.query<{
+  const { rows } = await pool().query<{
     kind: string;
     actor_kind: string;
     from_value: string | null;
@@ -82,5 +88,7 @@ export async function historicoDe(discordId: string) {
 }
 
 export async function fecharBanco(): Promise<void> {
-  await pool.end();
+  const aberto = instancia;
+  instancia = null;
+  await aberto?.end();
 }
