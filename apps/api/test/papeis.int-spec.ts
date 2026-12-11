@@ -168,4 +168,265 @@ describe('painel de papéis (tracer)', () => {
     expect(lista.body.itens.map((p: { papel: string }) => p.papel)).toEqual(['admin', 'moderator']);
     expect(lista.body).toMatchObject({ total: 2, totalFiltrado: 2, pagina: 1, paginas: 1 });
   });
+
+  // ---- Task 2: último admin, bloqueio, lista e histórico ----
+
+  const get = (token: string, url: string) =>
+    request(app.getHttpServer()).get(url).set('Authorization', `Bearer ${token}`);
+  const bloquear = (token: string, id: string, bloqueada: boolean) =>
+    request(app.getHttpServer())
+      .post(`/admin/pessoas/${id}/publicacao`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ bloqueada });
+  const admins = async () =>
+    Number((await dono.query("SELECT count(*) FROM profiles WHERE role = 'admin'")).rows[0].count);
+
+  // Cria perfis direto no banco (paginação), com discord_id e @ distintos.
+  async function criarPerfis(
+    quantos: number,
+    extra: { role?: string; clan?: boolean; blocked?: boolean } = {},
+  ): Promise<void> {
+    for (let i = 0; i < quantos; i++) {
+      const n = String(i).padStart(4, '0');
+      await dono.query(
+        `INSERT INTO profiles (auth_user_id, discord_id, handle, display_name, role, clan_member, publish_blocked)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6)`,
+        [
+          `88800000000000${n}`,
+          `extra${n}`,
+          `Extra ${n}`,
+          extra.role ?? 'none',
+          extra.clan ?? false,
+          extra.blocked ?? false,
+        ],
+      );
+    }
+  }
+
+  describe('último admin e auto-rebaixamento (D-10)', () => {
+    it('o único admin não se rebaixa e nada muda', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      for (const papel of ['none', 'moderator']) {
+        const res = await mudarPapel(admin.token, admin.id, papel);
+        expect(res.status).toBe(409);
+        expect(res.body).toMatchObject({ codigo: 'ultimo_admin' });
+      }
+      expect(await admins()).toBe(1);
+      expect(await historico('role')).toEqual([]);
+    });
+
+    it('com outro admin, rebaixar a si mesmo funciona e o acesso cai na hora (SEC-01)', async () => {
+      const a = await entrarComo(BOOT_A, { username: 'chefe' });
+      const b = await entrarComo(BOOT_B, { username: 'vice' });
+      expect((await mudarPapel(a.token, b.id, 'admin')).status).toBe(200);
+      const res = await mudarPapel(a.token, a.id, 'none');
+      expect(res.status).toBe(200);
+      expect(res.body.rebaixouASiMesmo).toBe(true);
+      expect((await get(a.token, '/admin/pessoas')).status).toBe(403);
+      expect((await get(b.token, '/admin/pessoas')).status).toBe(200);
+    });
+
+    it('dois admins se rebaixando juntos deixam exatamente um', async () => {
+      const a = await entrarComo(BOOT_A, { username: 'chefe' });
+      const b = await entrarComo(BOOT_B, { username: 'vice' });
+      await mudarPapel(a.token, b.id, 'admin');
+      const [r1, r2] = await Promise.all([
+        mudarPapel(a.token, b.id, 'none'),
+        mudarPapel(b.token, a.id, 'none'),
+      ]);
+      expect([r1.status, r2.status].sort()).toEqual([200, 409]);
+      expect(await admins()).toBe(1);
+    });
+
+    it('papel igual não grava histórico; id inexistente dá 404; id inválido dá 400', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      const membro = await entrarComo(MEMBRO_ID, { membro: true, username: 'fulano' });
+      expect((await mudarPapel(admin.token, membro.id, 'none')).status).toBe(200);
+      expect(await historico('role')).toEqual([]);
+      const nada = await mudarPapel(admin.token, randomUUID(), 'moderator');
+      expect(nada.status).toBe(404);
+      expect(nada.body).toMatchObject({ codigo: 'nao_encontrado' });
+      expect((await mudarPapel(admin.token, 'nao-e-uuid', 'moderator')).status).toBe(400);
+      expect((await mudarPapel(admin.token, membro.id, 'member')).status).toBe(400);
+    });
+
+    it('moderador, membro e comum recebem 403 em todas as rotas do painel (D-13, D-14)', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      const membro = await entrarComo(MEMBRO_ID, { membro: true, username: 'fulano' });
+      const comum = await entrarComo('666000111222333444', { username: 'comum' });
+      const mod = await entrarComo('666000111222333555', { username: 'mod' });
+      await mudarPapel(admin.token, mod.id, 'moderator');
+      for (const quem of [membro, comum, mod]) {
+        expect((await get(quem.token, '/admin/pessoas')).status).toBe(403);
+        expect((await get(quem.token, '/admin/historico')).status).toBe(403);
+        expect((await mudarPapel(quem.token, membro.id, 'admin')).status).toBe(403);
+        expect((await bloquear(quem.token, membro.id, true)).status).toBe(403);
+      }
+      expect((await get('', '/admin/historico')).status).toBe(401);
+    });
+  });
+
+  describe('bloqueio de publicação (D-08)', () => {
+    it('bloqueia e desbloqueia um membro, com histórico, sem tirar a condição de membro', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      const membro = await entrarComo(MEMBRO_ID, { membro: true, username: 'fulano' });
+      const res = await bloquear(admin.token, membro.id, true);
+      expect(res.status).toBe(200);
+      expect(res.body.pessoa).toMatchObject({ publicacao: 'bloqueada', membro: true });
+      const me = await get(membro.token, '/me');
+      expect(me.status).toBe(200);
+      expect(me.body).toMatchObject({ membro: true, podePublicar: false });
+      const volta = await bloquear(admin.token, membro.id, false);
+      expect(volta.body.pessoa.publicacao).toBe('liberada');
+      expect(await historico('publish_block')).toEqual([
+        {
+          actor_kind: 'admin',
+          actor_profile_id: admin.id,
+          from_value: 'liberada',
+          to_value: 'bloqueada',
+        },
+        {
+          actor_kind: 'admin',
+          actor_profile_id: admin.id,
+          from_value: 'bloqueada',
+          to_value: 'liberada',
+        },
+      ]);
+      // Repetir o estado atual não grava nada.
+      await bloquear(admin.token, membro.id, false);
+      expect(await historico('publish_block')).toHaveLength(2);
+    });
+
+    it('moderador e admin não têm bloqueio (409); comum sem cargo aceita e fica sem_permissao', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      const mod = await entrarComo(MEMBRO_ID, { membro: true, username: 'mod' });
+      await mudarPapel(admin.token, mod.id, 'moderator');
+      for (const alvo of [mod.id, admin.id]) {
+        const res = await bloquear(admin.token, alvo, true);
+        expect(res.status).toBe(409);
+        expect(res.body).toMatchObject({ codigo: 'bloqueio_indisponivel' });
+      }
+      const comum = await entrarComo('666000111222333444', { username: 'comum' });
+      const res = await bloquear(admin.token, comum.id, true);
+      expect(res.status).toBe(200);
+      const linha = await dono.query('SELECT publish_blocked FROM profiles WHERE id = $1', [
+        comum.id,
+      ]);
+      expect(linha.rows[0].publish_blocked).toBe(true);
+      expect((await bloquear(admin.token, randomUUID(), true)).status).toBe(404);
+    });
+  });
+
+  describe('lista de pessoas (D-12)', () => {
+    it('busca por nome e por @ sem diferenciar maiúsculas, sem curinga', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      await dono.query(
+        `INSERT INTO profiles (auth_user_id, discord_id, handle, display_name)
+         VALUES (gen_random_uuid(), '888000000000000001', 'zeca', 'Zé da Silva'),
+                (gen_random_uuid(), '888000000000000002', 'outro', 'ZELDA Fan'),
+                (gen_random_uuid(), '888000000000000003', 'sem_nada', 'Pessoa'),
+                (gen_random_uuid(), '888000000000000004', 'a_b', '100% certo')`,
+      );
+      const nomes = async (q: string) =>
+        (
+          (await get(admin.token, `/admin/pessoas?q=${encodeURIComponent(q)}`)).body.itens as {
+            handle: string;
+          }[]
+        )
+          .map((p) => p.handle)
+          .sort();
+      expect(await nomes('ZE')).toEqual(['outro', 'zeca']);
+      expect(await nomes('zeca')).toEqual(['zeca']);
+      expect(await nomes('%')).toEqual(['a_b']);
+      expect(await nomes('_')).toEqual(['a_b', 'sem_nada']);
+      expect(await nomes('\\')).toEqual([]);
+    });
+
+    it('filtros por papel, comum, membro e bloqueada; totais separados', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      await criarPerfis(2, { clan: true });
+      await criarPerfis(0);
+      await dono.query(
+        `INSERT INTO profiles (auth_user_id, discord_id, handle, display_name, role, publish_blocked, clan_member)
+         VALUES (gen_random_uuid(), '888100000000000001', 'mod1', 'Mod', 'moderator', false, true),
+                (gen_random_uuid(), '888100000000000002', 'comum1', 'Comum', 'none', false, false),
+                (gen_random_uuid(), '888100000000000003', 'bloq1', 'Bloq', 'none', true, true)`,
+      );
+      const handles = async (papel: string) =>
+        (await get(admin.token, `/admin/pessoas?papel=${papel}`)).body;
+      expect((await handles('admin')).itens).toHaveLength(1);
+      expect((await handles('moderator')).itens.map((p: { handle: string }) => p.handle)).toEqual([
+        'mod1',
+      ]);
+      expect((await handles('membro')).itens).toHaveLength(3);
+      expect((await handles('comum')).itens.map((p: { handle: string }) => p.handle)).toEqual([
+        'comum1',
+      ]);
+      const bloq = await handles('bloqueada');
+      expect(bloq.itens.map((p: { handle: string }) => p.handle)).toEqual(['bloq1']);
+      expect(bloq).toMatchObject({ total: 7, totalFiltrado: 1 });
+      expect(bloq.itens[0].publicacao).toBe('bloqueada');
+    });
+
+    it('50 por página, ordenada por papel e nome, e ultimaConferenciaGeral do sync_state', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      await criarPerfis(50);
+      await dono.query("UPDATE sync_state SET last_full_sync_at = '2026-12-01T10:00:00Z'");
+      const p1 = await get(admin.token, '/admin/pessoas');
+      expect(p1.body).toMatchObject({
+        total: 51,
+        totalFiltrado: 51,
+        pagina: 1,
+        paginas: 2,
+        ultimaConferenciaGeral: '2026-12-01T10:00:00.000Z',
+      });
+      expect(p1.body.itens).toHaveLength(50);
+      expect(p1.body.itens[0].papel).toBe('admin');
+      const p2 = await get(admin.token, '/admin/pessoas?pagina=2');
+      expect(p2.body.itens).toHaveLength(1);
+      expect(p2.body.pagina).toBe(2);
+    });
+  });
+
+  describe('histórico (D-11)', () => {
+    it('mais recentes primeiro, com autor, alvo, tipo, de e para', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      const membro = await entrarComo(MEMBRO_ID, { membro: true, username: 'fulano' });
+      await mudarPapel(admin.token, membro.id, 'moderator');
+      const res = await get(admin.token, '/admin/historico');
+      expect(res.status).toBe(200);
+      expect(res.body.temMais).toBe(false);
+      const [primeira, ...resto] = res.body.itens;
+      expect(primeira).toMatchObject({
+        autor: { tipo: 'pessoa', handle: 'chefe' },
+        alvo: { handle: 'fulano' },
+        tipo: 'role',
+        de: 'none',
+        para: 'moderator',
+      });
+      const tipos = resto.map((e: { autor: { tipo: string }; tipo: string }) => [
+        e.tipo,
+        e.autor.tipo,
+      ]);
+      expect(tipos).toContainEqual(['role', 'bootstrap']);
+      expect(tipos).toContainEqual(['membership', 'discord_sync']);
+    });
+
+    it('51 entradas indicam temMais na primeira página', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      const antes = Number((await dono.query('SELECT count(*) FROM role_changes')).rows[0].count);
+      await dono.query(
+        `INSERT INTO role_changes (actor_kind, actor_profile_id, target_profile_id, kind, from_value, to_value, occurred_at)
+         SELECT 'admin', $1, $1, 'publish_block', 'liberada', 'bloqueada', now() + (g || ' seconds')::interval
+           FROM generate_series(1, $2) g`,
+        [admin.id, 51 - antes + 1],
+      );
+      const p1 = await get(admin.token, '/admin/historico');
+      expect(p1.body.itens).toHaveLength(50);
+      expect(p1.body.temMais).toBe(true);
+      const p2 = await get(admin.token, '/admin/historico?pagina=2');
+      expect(p2.body.itens.length).toBeGreaterThan(0);
+      expect(p2.body.temMais).toBe(false);
+    });
+  });
 });
