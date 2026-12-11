@@ -56,3 +56,41 @@ test('@e2e API acordando mostra a tela de espera e segue para o destino', async 
   expect(perfil?.clan_member).toBe(true);
   await expect(page.getByTestId('aviso-sessao')).toContainText('foi reconhecido como membro');
 });
+
+test('@e2e Passou de um minuto: segue logado como estava e avisa que o Discord não respondeu', async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'o teto é o mesmo no celular; roda só no desktop');
+  test.setTimeout(150_000);
+  const usuario = novoUsuario({ modo: 'lento', atrasoMs: 70_000 });
+  await clicarEntrar(page, usuario, '/regras');
+
+  await page.waitForURL((url) => url.pathname === '/regras', { timeout: 100_000 });
+  await expect(
+    page.getByTestId('aviso-sessao').filter({ hasText: 'o Discord não respondeu' }),
+  ).toBeVisible();
+  // Nunca vira membro por ter passado do prazo (D-04).
+  const perfil = await perfilPorDiscordId(usuario.id);
+  expect(perfil?.clan_member ?? false).toBe(false);
+  const sessao = (await context.cookies()).filter((c) => /^sb-.+-auth-token/.test(c.name));
+  expect(sessao.length).toBeGreaterThan(0);
+});
+
+test('@e2e POST /api/sessao/conferir sem sessão volta para Entrar e recusa outra origem', async ({
+  request,
+  baseURL,
+}) => {
+  const origem = new URL(baseURL ?? '').origin;
+  const semSessao = await request.post('/api/sessao/conferir', { headers: { origin: origem } });
+  expect(semSessao.status()).toBe(200);
+  expect(await semSessao.json()).toEqual({ destino: '/entrar?erro=sessao' });
+  expect(semSessao.headers()['cache-control']).toContain('no-store');
+
+  const deFora = await request.post('/api/sessao/conferir', {
+    headers: { origin: 'https://evil.example' },
+  });
+  expect(deFora.status()).toBe(403);
+  const semOrigem = await request.post('/api/sessao/conferir');
+  expect(semOrigem.status()).toBe(403);
+});
