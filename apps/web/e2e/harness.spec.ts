@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { fecharBanco, perfilPorDiscordId, resetIdentidade, tornarAdmin } from './support/db';
 import { novoUsuario, proximoLogin, registrarUsuario, resetDiscordFalso } from './support/discord';
@@ -22,10 +23,15 @@ test('o navegador completa o OAuth falso até o callback do site', async ({ page
   const callback = page.waitForRequest((request) =>
     request.url().startsWith('http://127.0.0.1:3200/auth/callback?code='),
   );
+  // Sem `code_challenge` o GoTrue usa o fluxo implícito (tokens no fragmento); o PKCE devolve `?code=`.
+  const verifier = randomBytes(48).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
   // O site ainda pode responder 404 nessa rota; só importa a requisição ter saído com o `code`.
   await page
     .goto(
-      'http://127.0.0.1:54321/auth/v1/authorize?provider=discord&redirect_to=http://127.0.0.1:3200/auth/callback',
+      'http://127.0.0.1:54321/auth/v1/authorize?provider=discord' +
+        '&redirect_to=http://127.0.0.1:3200/auth/callback' +
+        `&code_challenge=${challenge}&code_challenge_method=s256`,
     )
     .catch(() => undefined);
   const requisicao = await callback;

@@ -16,7 +16,8 @@ cd "$RAIZ"
 
 PLAYWRIGHT_VERSAO=1.65.1
 NAVEGADOR=e2e-playwright
-PORTA_NAVEGADOR=3000
+# Porta do host para o run-server (padrão 3300: a 3000 costuma estar ocupada por outros projetos).
+PORTA_NAVEGADOR=${E2E_NAVEGADOR_PORTA:-3300}
 
 limpar() {
   docker rm -f "$NAVEGADOR" >/dev/null 2>&1 || true
@@ -37,11 +38,12 @@ docker run -d --rm --init --ipc=host --name "$NAVEGADOR" \
   "mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSAO}-noble" \
   /bin/sh -c "npx -y playwright@${PLAYWRIGHT_VERSAO} run-server --port 3000 --host 0.0.0.0" >/dev/null
 
-for _ in $(seq 1 90); do
-  if (exec 3<>"/dev/tcp/127.0.0.1/${PORTA_NAVEGADOR}") 2>/dev/null; then break; fi
+# O Docker abre a porta publicada antes do servidor responder: espera a linha "Listening on" do run-server.
+for _ in $(seq 1 120); do
+  if docker logs "$NAVEGADOR" 2>&1 | grep -q 'Listening on'; then break; fi
   sleep 1
 done
-(exec 3<>"/dev/tcp/127.0.0.1/${PORTA_NAVEGADOR}") 2>/dev/null || {
+docker logs "$NAVEGADOR" 2>&1 | grep -q 'Listening on' || {
   echo "o navegador do container não subiu" >&2
   docker logs --tail 30 "$NAVEGADOR" >&2 || true
   exit 1

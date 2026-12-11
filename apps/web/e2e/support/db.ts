@@ -1,0 +1,86 @@
+import { Pool } from 'pg';
+
+// Acesso direto ao banco `blog_e2e` como dono (03-03): só para preparar e conferir o estado de
+// identidade nos E2E. A credencial é a do Postgres descartável de teste, sem relação com produção.
+const URL_ADMIN =
+  process.env.E2E_ADMIN_DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54329/blog_e2e';
+
+const pool = new Pool({ connectionString: URL_ADMIN, max: 2 });
+
+export type PerfilLinha = {
+  id: string;
+  auth_user_id: string;
+  discord_id: string;
+  handle: string;
+  display_name: string;
+  role: 'none' | 'moderator' | 'admin';
+  clan_member: boolean;
+  publish_blocked: boolean;
+  discord_role_ids: string[];
+  last_checked_at: Date | null;
+  last_check_failed_at: Date | null;
+};
+
+// Deixa as cinco tabelas de identidade vazias (com a linha `sync_state` id 1 de volta, marcas nulas).
+// Numa transação: o `ALTER TABLE ... DISABLE TRIGGER` é transacional, então se algo falhar os triggers
+// continuam ligados. O reset precisa desligá-los porque o histórico é só de inserção e o último admin
+// é protegido por trigger.
+export async function resetIdentidade(): Promise<void> {
+  const cliente = await pool.connect();
+  try {
+    await cliente.query('BEGIN');
+    await cliente.query('ALTER TABLE profiles DISABLE TRIGGER USER');
+    await cliente.query('ALTER TABLE role_changes DISABLE TRIGGER USER');
+    await cliente.query('TRUNCATE role_changes, profile_handles, profiles, discord_roles');
+    await cliente.query(
+      `UPDATE sync_state SET last_full_sync_at = NULL, last_full_sync_started_at = NULL,
+         last_full_sync_ended_at = NULL, last_roles_sync_at = NULL`,
+    );
+    await cliente.query('ALTER TABLE profiles ENABLE TRIGGER USER');
+    await cliente.query('ALTER TABLE role_changes ENABLE TRIGGER USER');
+    await cliente.query('COMMIT');
+  } catch (erro) {
+    await cliente.query('ROLLBACK');
+    throw erro;
+  } finally {
+    cliente.release();
+  }
+}
+
+// Promove (criando o perfil se preciso) o dono do ID do Discord a admin, sem passar pela API.
+export async function tornarAdmin(discordId: string): Promise<void> {
+  await pool.query(
+    `INSERT INTO profiles (auth_user_id, discord_id, handle, display_name, role)
+     VALUES (gen_random_uuid(), $1, $2, $3, 'admin')
+     ON CONFLICT (discord_id) DO UPDATE SET role = 'admin'`,
+    [discordId, `u${discordId}`, `Admin ${discordId}`],
+  );
+}
+
+export async function perfilPorDiscordId(discordId: string): Promise<PerfilLinha | null> {
+  const { rows } = await pool.query<PerfilLinha>('SELECT * FROM profiles WHERE discord_id = $1', [
+    discordId,
+  ]);
+  return rows[0] ?? null;
+}
+
+// Histórico de mudanças do perfil (mais antigo primeiro).
+export async function historicoDe(discordId: string) {
+  const { rows } = await pool.query<{
+    kind: string;
+    actor_kind: string;
+    from_value: string | null;
+    to_value: string;
+    occurred_at: Date;
+  }>(
+    `SELECT rc.kind, rc.actor_kind, rc.from_value, rc.to_value, rc.occurred_at
+       FROM role_changes rc JOIN profiles p ON p.id = rc.target_profile_id
+      WHERE p.discord_id = $1 ORDER BY rc.occurred_at, rc.id`,
+    [discordId],
+  );
+  return rows;
+}
+
+export async function fecharBanco(): Promise<void> {
+  await pool.end();
+}

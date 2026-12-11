@@ -138,10 +138,17 @@ jobs:
       - run: pnpm turbo run build --filter=@blog/web --filter=@blog/api
       - name: Banco com as migrations aplicadas
         run: TEST_DB_NAME=blog_e2e node apps/api/scripts/prepare-test-db.mjs
+      - name: Auth de teste (GoTrue + Discord falso)
+        run: bash apps/web/e2e/support/gotrue.sh up ci
+      - name: Prova do harness de auth
+        run: node apps/web/e2e/support/auth-smoke.mjs
       - name: Instalar o Chromium do Playwright
         run: pnpm --filter @blog/web exec playwright install --with-deps chromium
       - name: Rodar o E2E
         run: pnpm --filter @blog/web test:e2e
+      - name: Logs do GoTrue (só em falha)
+        if: failure()
+        run: docker logs --tail 200 e2e-gotrue || true
       # O relatório só tem páginas do ambiente de teste, com credenciais de teste local (T-01-23).
       - name: Publicar o relatório do Playwright (só em falha)
         if: failure()
