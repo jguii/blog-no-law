@@ -11,10 +11,14 @@ import { AuthGuard } from './auth/auth.guard.js';
 import { JWT_KEY_RESOLVER, remoteResolver } from './auth/jwt-verifier.js';
 import { APP_ENV, type AppEnv } from './config/env.js';
 import { DebugController } from './debug/debug.controller.js';
+import { DISCORD_CLIENT, DiscordRestClient } from './discord/discord.client.js';
 import { DatabaseHealthIndicator } from './health/database.indicator.js';
 import { HealthController } from './health/health.controller.js';
+import { MeController } from './identidade/me.controller.js';
+import { SessaoService } from './identidade/sessao.service.js';
 import { PrismaDatabaseProbe } from './prisma/prisma-database.probe.js';
 import { PrismaService } from './prisma/prisma.service.js';
+import { SUPABASE_AUTH_CLIENT, SupabaseAuthHttpClient } from './supabase/supabase-auth.client.js';
 import { StatusController } from './status/status.controller.js';
 import {
   DATABASE_PROBE,
@@ -89,7 +93,7 @@ export class AppModule {
               : [pinoOptions, options.logDestination],
         }),
       ],
-      controllers: [StatusController, HealthController, DebugController],
+      controllers: [StatusController, HealthController, DebugController, MeController],
       providers: [
         { provide: APP_ENV, useValue: env },
         {
@@ -103,6 +107,9 @@ export class AppModule {
         { provide: APP_GUARD, useClass: AuthGuard },
         { provide: APP_FILTER, useClass: SentryGlobalFilter },
         StatusService,
+        SessaoService,
+        { provide: SUPABASE_AUTH_CLIENT, useClass: SupabaseAuthHttpClient },
+        { provide: DISCORD_CLIENT, useClass: DiscordRestClient },
         DatabaseHealthIndicator,
         ...databaseProviders,
       ],

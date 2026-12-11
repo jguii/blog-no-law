@@ -1,0 +1,118 @@
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { DiscordAPIError, REST } from '@discordjs/rest';
+import { Routes } from 'discord-api-types/v10';
+import type { APIGuildMember, APIUser } from 'discord-api-types/v10';
+import { APP_ENV, type AppEnv } from '../config/env.js';
+
+export const DISCORD_CLIENT = Symbol('DISCORD_CLIENT');
+// Só para testes: prazo e tentativas do cliente REST.
+export const DISCORD_REST_OPCOES = Symbol('DISCORD_REST_OPCOES');
+
+export interface UsuarioDiscord {
+  id: string;
+  username: string;
+  globalName: string | null;
+  avatar: string | null;
+}
+
+export type MotivoFalha = 'token' | 'acesso' | 'limite' | 'rede' | 'servidor';
+
+export type ResultadoMembro =
+  | {
+      tipo: 'no_servidor';
+      cargos: string[];
+      nick: string | null;
+      avatarServidor: string | null;
+      usuario: UsuarioDiscord;
+    }
+  | { tipo: 'fora' }
+  | { tipo: 'falha'; motivo: MotivoFalha };
+
+export interface DiscordClient {
+  buscarMembro(discordId: string): Promise<ResultadoMembro>;
+  buscarUsuario(discordId: string): Promise<UsuarioDiscord | null | 'falha'>;
+}
+
+export interface DiscordRestOpcoes {
+  timeout: number;
+  retries: number;
+}
+
+const UNKNOWN_MEMBER = 10007;
+
+function paraUsuario(user: APIUser): UsuarioDiscord {
+  return {
+    id: user.id,
+    username: user.username,
+    globalName: user.global_name ?? null,
+    avatar: user.avatar ?? null,
+  };
+}
+
+function motivoDoErro(error: unknown): MotivoFalha {
+  if (error instanceof DiscordAPIError) {
+    if (error.status === 401) return 'token';
+    if (error.status === 403) return 'acesso';
+    if (error.status === 429) return 'limite';
+    return 'servidor';
+  }
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 429) return 'limite';
+  if (typeof status === 'number' && status >= 500) return 'servidor';
+  return 'rede';
+}
+
+// Leitura da guilda com o token do bot (sem gateway, sem intent privilegiada). Sem token ou sem
+// guilda configurados, falha fechada: nunca concede nem tira estado (D-04).
+@Injectable()
+export class DiscordRestClient implements DiscordClient {
+  private readonly rest: REST | null;
+  private readonly guildId: string | undefined;
+
+  constructor(
+    @Inject(APP_ENV) env: AppEnv,
+    @Optional() @Inject(DISCORD_REST_OPCOES) opcoes?: DiscordRestOpcoes,
+  ) {
+    this.guildId = env.DISCORD_GUILD_ID;
+    this.rest =
+      env.DISCORD_BOT_TOKEN === undefined || env.DISCORD_GUILD_ID === undefined
+        ? null
+        : new REST({
+            version: '10',
+            api: env.DISCORD_API_BASE,
+            timeout: opcoes?.timeout ?? 10_000,
+            retries: opcoes?.retries ?? 2,
+          }).setToken(env.DISCORD_BOT_TOKEN);
+  }
+
+  async buscarMembro(discordId: string): Promise<ResultadoMembro> {
+    if (this.rest === null || this.guildId === undefined) return { tipo: 'falha', motivo: 'token' };
+    try {
+      const membro = (await this.rest.get(
+        Routes.guildMember(this.guildId, discordId),
+      )) as APIGuildMember;
+      if (membro.user === undefined) return { tipo: 'falha', motivo: 'servidor' };
+      return {
+        tipo: 'no_servidor',
+        cargos: membro.roles,
+        nick: membro.nick ?? null,
+        avatarServidor: membro.avatar ?? null,
+        usuario: paraUsuario(membro.user),
+      };
+    } catch (error) {
+      if (error instanceof DiscordAPIError && error.code === UNKNOWN_MEMBER)
+        return { tipo: 'fora' };
+      return { tipo: 'falha', motivo: motivoDoErro(error) };
+    }
+  }
+
+  async buscarUsuario(discordId: string): Promise<UsuarioDiscord | null | 'falha'> {
+    if (this.rest === null) return 'falha';
+    try {
+      return paraUsuario((await this.rest.get(Routes.user(discordId))) as APIUser);
+    } catch (error) {
+      if (error instanceof DiscordAPIError && error.status === 404) return null;
+      return 'falha';
+    }
+  }
+}
