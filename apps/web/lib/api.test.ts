@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { statusResponseSchema } from '@blog/shared/status';
-import { getStatus, type StatusResult } from './api';
+import { callApi, getStatus, type StatusResult } from './api';
 
 const validPayload = statusResponseSchema.parse({
   service: 'api',
@@ -121,5 +121,45 @@ describe('getStatus', () => {
 
     expect(reasonOf(result)).toBe('timeout');
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('callApi (falhas do login)', () => {
+  const schema = {
+    safeParse: (v: unknown) => ({ success: true as const, data: v as { a: number } }),
+  };
+  const base = { baseUrl: 'http://api.test', schema };
+
+  it('prazo estourado => prazo', async () => {
+    const fetchImpl = (() => new Promise(() => undefined)) as typeof fetch;
+    const r = await callApi('/x', { ...base, fetchImpl, prazoMs: 20 });
+    expect(r).toEqual({ ok: false, motivo: 'prazo' });
+  });
+
+  it('429 => http com status', async () => {
+    const fetchImpl = (async () => jsonResponse({}, 429)) as typeof fetch;
+    expect(await callApi('/x', { ...base, fetchImpl })).toEqual({
+      ok: false,
+      motivo: 'http',
+      status: 429,
+    });
+  });
+
+  it('403 com codigo => codigo preenchido', async () => {
+    const fetchImpl = (async () =>
+      jsonResponse({ codigo: 'sem_identidade_discord' }, 403)) as typeof fetch;
+    expect(await callApi('/x', { ...base, fetchImpl })).toEqual({
+      ok: false,
+      motivo: 'http',
+      status: 403,
+      codigo: 'sem_identidade_discord',
+    });
+  });
+
+  it('rede que lança nunca lança para fora', async () => {
+    const fetchImpl = (async () => {
+      throw new Error('boom');
+    }) as typeof fetch;
+    expect(await callApi('/x', { ...base, fetchImpl })).toEqual({ ok: false, motivo: 'rede' });
   });
 });

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { describe, expect, it } from 'vitest';
-import { cookieOptionsFor, SESSAO_COOKIE_MAX_AGE_S } from './server';
+import { afterEach, vi } from 'vitest';
+import { authConfig, cookieOptionsFor, SESSAO_COOKIE_MAX_AGE_S } from './server';
 
 // O pacote `server-only` não existe no projeto, então o teste importa `server.ts` direto.
 
@@ -33,5 +34,23 @@ describe('cookieOptionsFor (D-25: sessão persistente por 400 dias, só no servi
     expect(setCookie).toMatch(/Path=\//i);
     expect(setCookie).toMatch(/Secure/i);
     expect(setCookie).toMatch(/SameSite=lax/i);
+  });
+});
+
+describe('secure por esquema e authConfig (D-23)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('https marca secure e http local não', () => {
+    expect(cookieOptionsFor(new URL('https://x')).secure).toBe(true);
+    expect(cookieOptionsFor(new URL('http://127.0.0.1:3200')).secure).toBe(false);
+  });
+
+  it('SITE_URL http fora do loopback => null', () => {
+    vi.stubEnv('SUPABASE_URL', 'http://127.0.0.1:54321');
+    vi.stubEnv('SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_x');
+    vi.stubEnv('SITE_URL', 'http://evil.com');
+    expect(authConfig()).toBeNull();
+    vi.stubEnv('SITE_URL', 'https://blog.example');
+    expect(authConfig()?.siteUrl.hostname).toBe('blog.example');
   });
 });

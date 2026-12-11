@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { caminhoSeguro, conviteParaEntrar } from './safe-next';
+
+const HOSTIS = [
+  '//evil.com',
+  '/\\evil.com',
+  'https://evil.com',
+  'javascript:alert(1)',
+  '/%0d%0aSet-Cookie',
+  '/\r\nSet-Cookie: x=1',
+  '/auth/callback',
+  '/entrar?erro=falha',
+  '',
+  undefined,
+  '/' + 'a'.repeat(600),
+];
+
+describe('caminhoSeguro (D-23, T-03-64)', () => {
+  it('mantém caminhos internos', () => {
+    expect(caminhoSeguro('/sobre')).toBe('/sobre');
+    expect(caminhoSeguro('/sobre?x=1#y')).toBe('/sobre?x=1#y');
+  });
+
+  it.each(HOSTIS.map((h) => [String(h), h]))('%s vira /', (_nome, valor) => {
+    expect(caminhoSeguro(valor as string | undefined)).toBe('/');
+  });
+});
+
+describe('conviteParaEntrar (D-31, T-03-75)', () => {
+  it('com sessão devolve null', () => {
+    expect(conviteParaEntrar(true, '/sobre')).toBeNull();
+  });
+
+  it('sem sessão codifica o caminho atual', () => {
+    expect(conviteParaEntrar(false, '/sobre')).toBe('/entrar?next=%2Fsobre');
+    expect(conviteParaEntrar(false, '/sobre?x=1#y')).toBe('/entrar?next=%2Fsobre%3Fx%3D1%23y');
+  });
+
+  it.each(['//evil.com', 'https://evil.com', '/entrar?erro=falha', '', undefined])(
+    'caminho hostil %s vira next=/',
+    (valor) => {
+      expect(conviteParaEntrar(false, valor)).toBe('/entrar?next=%2F');
+    },
+  );
+
+  it('ida e volta: o next lido do convite é o caminhoSeguro do caminho atual', () => {
+    for (const caminho of ['/sobre', '/sobre?x=1#y', ...HOSTIS]) {
+      const convite = conviteParaEntrar(false, caminho as string | undefined);
+      const next = new URL(convite as string, 'http://x').searchParams.get('next');
+      expect(caminhoSeguro(next)).toBe(caminhoSeguro(caminho as string | undefined));
+    }
+  });
+});

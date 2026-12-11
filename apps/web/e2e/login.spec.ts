@@ -1,6 +1,12 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { fecharBanco, perfilPorDiscordId, resetIdentidade } from './support/db';
-import { CARGO_MEMBRO_ID, novoUsuario, resetDiscordFalso } from './support/discord';
+import {
+  CARGO_MEMBRO_ID,
+  novoUsuario,
+  proximoLogin,
+  registrarUsuario,
+  resetDiscordFalso,
+} from './support/discord';
 import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
 import { entrarComo } from './support/login';
 
@@ -91,6 +97,25 @@ test('conta do Discord sem e-mail entra igual e o perfil é criado (AUTH-01)', a
   expect(new URL(page.url()).pathname).toBe('/sobre');
   const perfil = await perfilPorDiscordId(usuario.id);
   expect(perfil).toBeTruthy();
+});
+
+test('cancelar no Discord volta a /entrar com a frase de cancelado', async ({ page }) => {
+  await proximoLogin({ cancelar: true });
+  await page.goto('/entrar?next=%2Fsobre');
+  await page.getByRole('link', { name: 'Entrar com Discord' }).click();
+  await page.waitForURL((url) => url.pathname === '/entrar' && url.searchParams.has('erro'));
+  expect(new URL(page.url()).searchParams.get('erro')).toBe('cancelado');
+  await expect(page.getByRole('alert').filter({ hasText: 'Você cancelou' })).toBeVisible();
+});
+
+test('next hostil //evil.com termina em / no próprio site', async ({ page }) => {
+  const usuario = novoUsuario({ membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await registrarUsuario(usuario);
+  await proximoLogin(usuario.id);
+  await page.goto(`/entrar?next=${encodeURIComponent('//evil.com')}`);
+  await page.getByRole('link', { name: 'Entrar com Discord' }).click();
+  await page.waitForURL((url) => url.pathname === '/');
+  expect(new URL(page.url()).hostname).not.toBe('evil.com');
 });
 
 for (const tema of TEMAS) {

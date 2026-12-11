@@ -97,3 +97,13 @@ Tags: `@unit`
 - **Dado** que faltam `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` ou `SITE_URL`
 - **Quando** a pessoa clica em Entrar
 - **Então** ela cai em `/entrar?erro=falha` e nada quebra
+
+## Cenário: Visitante sem sessão que tenta escrever é convidado a entrar e volta para a mesma página
+
+Tags: `@unit` (`apps/web/lib/safe-next.test.ts`; vira `@e2e` nas Fases 4 e 7)
+
+- **Dado** que a pessoa não entrou e está em `/sobre?x=1#y`
+- **Quando** tenta uma ação de escrita
+- **Então** `conviteParaEntrar(false, '/sobre?x=1#y')` leva a `/entrar?next=%2Fsobre%3Fx%3D1%23y`, e com sessão devolve `null` (a ação segue)
+- **E** um caminho de fora do site (`//evil.com`, `https://evil.com`) ou de `/entrar`, `/auth` vira `next=%2F`
+- E2E com uma ação de escrita real nas Fases 4 (posts) e 7 (comentários e reações), per D-31 (AUTH-04, critério 3 do ROADMAP)
