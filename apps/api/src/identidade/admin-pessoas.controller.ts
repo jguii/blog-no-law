@@ -11,10 +11,16 @@ import {
   Req,
 } from '@nestjs/common';
 import {
+  bloqueioBodySchema,
+  historicoQuerySchema,
+  historicoResponseSchema,
   mudarPapelBodySchema,
   pessoasQuerySchema,
   pessoasResponseSchema,
   resultadoMudancaSchema,
+  type BloqueioBody,
+  type HistoricoQuery,
+  type HistoricoResponse,
   type MudarPapelBody,
   type PessoasQuery,
   type PessoasResponse,
@@ -33,8 +39,28 @@ export class AdminPessoasController {
   constructor(@Inject(PapeisService) private readonly papeis: PapeisService) {}
 
   @Get('pessoas')
-  async listar(@Query({ schema: pessoasQuerySchema }) _q: PessoasQuery): Promise<PessoasResponse> {
-    return pessoasResponseSchema.parse(await this.papeis.listarPessoas());
+  async listar(@Query({ schema: pessoasQuerySchema }) q: PessoasQuery): Promise<PessoasResponse> {
+    return pessoasResponseSchema.parse(await this.papeis.listarPessoas(q));
+  }
+
+  @Get('historico')
+  async historico(
+    @Query({ schema: historicoQuerySchema }) q: HistoricoQuery,
+  ): Promise<HistoricoResponse> {
+    return historicoResponseSchema.parse(await this.papeis.historico(q.pagina));
+  }
+
+  @Post('pessoas/:id/publicacao')
+  @HttpCode(200)
+  async bloquear(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestAdmin,
+    @Body({ schema: bloqueioBodySchema }) body: BloqueioBody,
+  ): Promise<ResultadoMudanca> {
+    const ator = req.perfil as PerfilAutorizado;
+    return resultadoMudancaSchema.parse(
+      await this.papeis.definirBloqueio(ator.id, id, body.bloqueada),
+    );
   }
 
   @Post('pessoas/:id/papel')

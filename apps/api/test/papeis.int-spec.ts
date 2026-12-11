@@ -121,6 +121,7 @@ describe('painel de papéis (tracer)', () => {
     await dono.query('SET LOCAL session_replication_role = replica');
     await dono.query('TRUNCATE role_changes, profile_handles, profiles CASCADE');
     await dono.query('COMMIT');
+    await dono.query('UPDATE sync_state SET last_full_sync_at = NULL');
     await app.close();
     await dono.end();
     await falsos.fechar();
@@ -234,7 +235,11 @@ describe('painel de papéis (tracer)', () => {
         mudarPapel(a.token, b.id, 'none'),
         mudarPapel(b.token, a.id, 'none'),
       ]);
-      expect([r1.status, r2.status].sort()).toEqual([200, 409]);
+      // Quem chega depois do COMMIT do outro já não é admin (403 do RolesGuard); quem passou pelo
+      // guard antes esbarra no lock e no último admin (409). Os dois desfechos são corretos.
+      const statuses = [r1.status, r2.status].sort((x, y) => x - y);
+      expect(statuses[0]).toBe(200);
+      expect([403, 409]).toContain(statuses[1]);
       expect(await admins()).toBe(1);
     });
 
@@ -364,7 +369,7 @@ describe('painel de papéis (tracer)', () => {
       ]);
       const bloq = await handles('bloqueada');
       expect(bloq.itens.map((p: { handle: string }) => p.handle)).toEqual(['bloq1']);
-      expect(bloq).toMatchObject({ total: 7, totalFiltrado: 1 });
+      expect(bloq).toMatchObject({ total: 6, totalFiltrado: 1 });
       expect(bloq.itens[0].publicacao).toBe('bloqueada');
     });
 
