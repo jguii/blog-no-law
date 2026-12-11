@@ -116,6 +116,11 @@ describe('painel de papéis (tracer)', () => {
   });
 
   afterAll(async () => {
+    // Não deixa perfis para os outros arquivos de integração (mesmo banco).
+    await dono.query('BEGIN');
+    await dono.query('SET LOCAL session_replication_role = replica');
+    await dono.query('TRUNCATE role_changes, profile_handles, profiles CASCADE');
+    await dono.query('COMMIT');
     await app.close();
     await dono.end();
     await falsos.fechar();

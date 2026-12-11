@@ -9,12 +9,15 @@ import type { JWTVerifyGetKey } from 'jose';
 import { LoggerModule } from 'nestjs-pino';
 import { AuthGuard } from './auth/auth.guard.js';
 import { JWT_KEY_RESOLVER, remoteResolver } from './auth/jwt-verifier.js';
+import { RolesGuard } from './auth/roles.guard.js';
 import { APP_ENV, type AppEnv } from './config/env.js';
 import { DebugController } from './debug/debug.controller.js';
 import { DISCORD_CLIENT, DiscordRestClient } from './discord/discord.client.js';
 import { DatabaseHealthIndicator } from './health/database.indicator.js';
 import { HealthController } from './health/health.controller.js';
+import { AdminPessoasController } from './identidade/admin-pessoas.controller.js';
 import { MeController } from './identidade/me.controller.js';
+import { PapeisService } from './identidade/papeis.service.js';
 import { SessaoService } from './identidade/sessao.service.js';
 import { PrismaDatabaseProbe } from './prisma/prisma-database.probe.js';
 import { PrismaService } from './prisma/prisma.service.js';
@@ -93,7 +96,13 @@ export class AppModule {
               : [pinoOptions, options.logDestination],
         }),
       ],
-      controllers: [StatusController, HealthController, DebugController, MeController],
+      controllers: [
+        StatusController,
+        HealthController,
+        DebugController,
+        MeController,
+        AdminPessoasController,
+      ],
       providers: [
         { provide: APP_ENV, useValue: env },
         {
@@ -105,9 +114,12 @@ export class AppModule {
         // Primeiro guard global: tudo que não é @Public() exige JWT (SEC-01). Os próximos
         // guards (papéis, throttle por sub) entram depois deste.
         { provide: APP_GUARD, useClass: AuthGuard },
+        // Papel lido do banco por requisição (SEC-01). O 03-20 encaixa o throttle por sub entre os dois.
+        { provide: APP_GUARD, useClass: RolesGuard },
         { provide: APP_FILTER, useClass: SentryGlobalFilter },
         StatusService,
         SessaoService,
+        PapeisService,
         { provide: SUPABASE_AUTH_CLIENT, useClass: SupabaseAuthHttpClient },
         { provide: DISCORD_CLIENT, useClass: DiscordRestClient },
         DatabaseHealthIndicator,
