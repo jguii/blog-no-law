@@ -98,3 +98,7 @@ Nenhum. Mitigações: T-03-64 e T-03-75 (`safe-next.test.ts`, E2E `//evil.com`),
 ## Self-Check: PASSED
 
 Arquivos e os 4 commits conferidos no branch. Ressalva: E2E não rodado (acima).
+
+## Verificação posterior do orquestrador (2026-12-11)
+
+Com o Docker de volta, o orquestrador rodou `bash scripts/e2e-local.sh e2e/login.spec.ts` depois da junção do 03-18: 18 passaram (chromium e mobile), `E2E_LOCAL_OK`. Os cenários novos de aviso (não-membro, membro, Discord fora, conta sem e-mail), o cancelado, o `next=//evil.com` e os cookies httpOnly/Lax ficaram provados. A suíte completa (lint, typecheck, unit, http, integração) também passou.
