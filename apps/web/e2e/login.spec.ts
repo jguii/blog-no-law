@@ -85,9 +85,7 @@ test('Discord fora na conferência vira o aviso discord-fora', async ({ page, co
   expect((await cookiePorNome(context, 'nl_aviso'))?.value).toBe('discord-fora');
 });
 
-test('conta do Discord sem e-mail entra igual e o perfil é criado (AUTH-01)', async ({
-  page,
-}) => {
+test('conta do Discord sem e-mail entra igual e o perfil é criado (AUTH-01)', async ({ page }) => {
   const usuario = novoUsuario({ email: undefined });
   await entrarComo(page, usuario, { next: '/sobre' });
   expect(new URL(page.url()).pathname).toBe('/sobre');

@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { conferirSessaoNaApi } from '@/lib/api';
+import { AVISO_COOKIE, avisoDoLogin } from '@/lib/aviso';
+import { CONTA_COOKIE, CONTA_COOKIE_MAX_AGE_S, codificarConta } from '@/lib/conta-cookie';
 import { caminhoSeguro } from '@/lib/safe-next';
-import { authConfig, supabaseServer } from '@/lib/supabase/server';
+import { authConfig, cookieOptionsFor, supabaseServer } from '@/lib/supabase/server';
 
 // Volta do Discord: troca o código, tira o `provider_token` do cookie, confere a pessoa na API e a
 // devolve ao destino guardado. No tracer qualquer falha vai a `/entrar?erro=falha`; os demais desfechos
@@ -38,6 +40,17 @@ export async function GET(request: Request) {
     path: '/',
     maxAge: 0,
     secure: config.siteUrl.protocol === 'https:',
+  });
+
+  // Aviso de uso único (5 min) e conta da última sessão confirmada (30 dias). `maxAge` vem depois do spread
+  // porque `cookieOptionsFor` traz a vida da sessão.
+  const opcoes = cookieOptionsFor(config.siteUrl);
+  const aviso = avisoDoLogin(conferencia.dados);
+  if (aviso) store.set(AVISO_COOKIE, aviso, { ...opcoes, maxAge: 300 });
+  const { nome, avatarUrl, handle } = conferencia.dados.perfil;
+  store.set(CONTA_COOKIE, codificarConta({ nome, avatarUrl, handle }), {
+    ...opcoes,
+    maxAge: CONTA_COOKIE_MAX_AGE_S,
   });
   return para(next);
 }
