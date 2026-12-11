@@ -11,11 +11,14 @@ import { authConfig, cookieOptionsFor, supabaseServer } from '@/lib/supabase/ser
 // (recusa, limite, API lenta) saem de `desfechoDoLogin`.
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const para = (caminho: string) => NextResponse.redirect(new URL(caminho, request.url), 302);
+  const config = authConfig();
+  // O destino sai do SITE_URL: `request.url` pode vir com outro nome de host (o `next start` troca
+  // 127.0.0.1 por localhost), e os cookies de sessão são do host em que o login terminou.
+  const base = config?.siteUrl ?? request.url;
+  const para = (caminho: string) => NextResponse.redirect(new URL(caminho, base), 302);
 
   if (url.searchParams.get('error') === 'access_denied') return para('/entrar?erro=cancelado');
   const code = url.searchParams.get('code');
-  const config = authConfig();
   if (!code || !config) return para('/entrar?erro=falha');
 
   const sb = await supabaseServer(config);

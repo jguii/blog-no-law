@@ -12,6 +12,7 @@ export async function entrarComo(
   await registrarUsuario(usuario);
   await proximoLogin(usuario.id);
   await page.goto(`/entrar?next=${encodeURIComponent(next)}`);
-  await page.getByRole('link', { name: 'Entrar com Discord' }).click();
+  // O header também tem um "Entrar com Discord": o da página fica no <main>.
+  await page.getByRole('main').getByRole('link', { name: 'Entrar com Discord' }).click();
   await page.waitForURL((url) => url.pathname === next);
 }

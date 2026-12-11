@@ -41,17 +41,18 @@ function sentryOrigin(dsn: string | undefined): string | undefined {
 // Sem nonce porque o nonce por `proxy.ts` torna todas as rotas dinâmicas (RESEARCH Pattern 6); o
 // aperto do `script-src` fica para a Fase 4, quando chega conteúdo de usuário. O `'unsafe-inline'`
 // em `script-src` é o que o Next precisa sem nonce (scripts inline variáveis) e em `style-src`
-// porque o SSR do React e o `next/image` emitem atributos `style`. Fontes e imagens só do próprio
-// domínio: nenhum serviço de fora recebe o IP do visitante, além da hospedagem e do Sentry. Não há
-// a diretiva que força a troca de `http` por `https` nas sub-requisições: o E2E roda em
-// `http://127.0.0.1`, todos os recursos já são do próprio domínio e a Vercel só serve HTTPS.
+// porque o SSR do React e o `next/image` emitem atributos `style`. Fontes só do próprio domínio;
+// imagens só dele e do avatar da CDN do Discord (D-21, a única origem nova da Fase 3). Fora a
+// hospedagem, o Sentry e essa CDN, nenhum serviço recebe o IP do visitante. Não há a diretiva que
+// força a troca de `http` por `https` nas sub-requisições: o E2E roda em `http://127.0.0.1` e a
+// Vercel só serve HTTPS.
 export function buildCsp({ isDev = false, sentryDsn }: SecurityHeaderOptions = {}): string {
   const origin = sentryOrigin(sentryDsn);
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: https://cdn.discordapp.com",
     "font-src 'self'",
     `connect-src 'self'${origin ? ` ${origin}` : ''}`,
     "object-src 'none'",

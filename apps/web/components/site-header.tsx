@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { MenuConta } from '@/components/conta/menu-conta';
 import { DragonMark } from '@/components/dragon-mark';
 import { MobileMenu } from '@/components/mobile-menu';
 import { NavLinks } from '@/components/nav-links';
@@ -41,6 +42,9 @@ export function SiteHeader() {
             <nav aria-label="Principal" className="hidden md:block">
               <NavLinks variant="pill" />
             </nav>
+            <div className="hidden md:flex">
+              <MenuConta />
+            </div>
             <ThemeToggle />
             <MobileMenu />
           </div>

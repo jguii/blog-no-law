@@ -1,0 +1,103 @@
+import { meResponseSchema, type MeResponse, type SessaoResponse } from '@blog/shared/auth';
+import type { CallApiResult } from '@/lib/api';
+import type { ContaGuardada } from '@/lib/conta-cookie';
+
+// Estado da sessão que o header mostra (D-22, D-30). Só `confirmada: true` carrega papel: sem a
+// confirmação da API o header mostra a pessoa, nunca uma permissão (T-03-35).
+export type SessaoWeb =
+  | { estado: 'deslogado' }
+  | { estado: 'logado'; confirmada: true; me: MeResponse }
+  | {
+      estado: 'logado';
+      confirmada: false;
+      nome: string;
+      avatarUrl: string | null;
+      handle: string | null;
+    };
+
+export type SessaoWebLogada = Exclude<SessaoWeb, { estado: 'deslogado' }>;
+
+type Resultado = { success: true; data: SessaoWeb } | { success: false };
+
+function textoOuNulo(valor: unknown): string | null {
+  return typeof valor === 'string' ? valor : null;
+}
+
+// O web não depende do zod direto (mesma razão do `SchemaDe` em `lib/api.ts`): o schema da sessão do
+// web é este objeto com `safeParse`/`parse`, e a parte da API (`me`) é validada pelo schema do shared.
+export const sessaoWebSchema = {
+  safeParse(valor: unknown): Resultado {
+    if (typeof valor !== 'object' || valor === null) return { success: false };
+    const v = valor as Record<string, unknown>;
+    if (v.estado === 'deslogado') return { success: true, data: { estado: 'deslogado' } };
+    if (v.estado !== 'logado') return { success: false };
+    if (v.confirmada === true) {
+      const me = meResponseSchema.safeParse(v.me);
+      return me.success
+        ? { success: true, data: { estado: 'logado', confirmada: true, me: me.data } }
+        : { success: false };
+    }
+    if (v.confirmada === false && typeof v.nome === 'string' && v.nome.length > 0) {
+      return {
+        success: true,
+        data: {
+          estado: 'logado',
+          confirmada: false,
+          nome: v.nome,
+          avatarUrl: textoOuNulo(v.avatarUrl),
+          handle: textoOuNulo(v.handle),
+        },
+      };
+    }
+    return { success: false };
+  },
+  parse(valor: unknown): SessaoWeb {
+    const r = sessaoWebSchema.safeParse(valor);
+    if (!r.success) throw new Error('sessão do web inválida');
+    return r.data;
+  },
+};
+
+export type ResolverSessaoEntrada = {
+  // Resultado de `sessaoVerificada()`: `null` quando não há sessão válida.
+  sessao: { sub: string; token: string } | null;
+  buscarMe: (token: string) => Promise<CallApiResult<MeResponse>>;
+  conferir: (token: string) => Promise<CallApiResult<SessaoResponse>>;
+  // Conta do cookie `nl_conta`, já decodificada (só serve ao D-30).
+  conta: ContaGuardada | null;
+};
+
+function naoConfirmada(conta: ContaGuardada | null): SessaoWeb {
+  return {
+    estado: 'logado',
+    confirmada: false,
+    nome: conta?.nome ?? 'Sua conta',
+    avatarUrl: conta?.avatarUrl ?? null,
+    handle: conta?.handle ?? null,
+  };
+}
+
+// Decide o estado do header. Papel só sai de um `GET /me` confirmado (ou do `POST /me/sessao` que cria o
+// perfil quando a API diz `sem_perfil`); API lenta, fora do ar ou com erro de servidor com sessão válida
+// vira "logado não confirmado" com o nome e o avatar do `nl_conta` (D-30). 401 da API é deslogado.
+export async function resolverSessao({
+  sessao,
+  buscarMe,
+  conferir,
+  conta,
+}: ResolverSessaoEntrada): Promise<SessaoWeb> {
+  if (!sessao) return { estado: 'deslogado' };
+  const me = await buscarMe(sessao.token);
+  if (me.ok) return { estado: 'logado', confirmada: true, me: me.dados };
+  if (me.motivo === 'http' && me.status === 401) return { estado: 'deslogado' };
+  if (me.motivo === 'http' && me.status === 404 && me.codigo === 'sem_perfil') {
+    const criado = await conferir(sessao.token);
+    if (criado.ok) {
+      const confirmado = meResponseSchema.safeParse(criado.dados);
+      if (confirmado.success) {
+        return { estado: 'logado', confirmada: true, me: confirmado.data };
+      }
+    }
+  }
+  return naoConfirmada(conta);
+}
