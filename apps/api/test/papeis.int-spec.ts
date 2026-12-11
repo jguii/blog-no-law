@@ -11,7 +11,7 @@ import {
 } from 'jose';
 import pg from 'pg';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { loadEnv, type AppEnv } from '../src/config/env.js';
@@ -433,5 +433,132 @@ describe('painel de papéis (tracer)', () => {
       expect(p2.body.itens.length).toBeGreaterThan(0);
       expect(p2.body.temMais).toBe(false);
     });
+  });
+});
+
+// Limite de taxa por pessoa (03-20, SEC-01): o balde é o `sub`, nunca o IP da Vercel. App novo por
+// caso para zerar o armazenamento em memória do limitador.
+describe('limite de taxa por usuário', () => {
+  let app: NestExpressApplication;
+  let falsos: ExternosFalsos;
+  let privateKey: CryptoKey;
+  let dono: pg.Client;
+  let publicJwk: JWK;
+
+  const envBase = (): AppEnv =>
+    loadEnv({
+      GIT_SHA: 'int',
+      NODE_ENV: 'test',
+      DATABASE_URL: inject('appApiUrl'),
+      SUPABASE_URL: falsos.supabaseUrl,
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_teste',
+      DISCORD_BOT_TOKEN: 'bot-token-de-teste',
+      DISCORD_GUILD_ID: GUILD_ID,
+      DISCORD_MEMBER_ROLE_IDS: CARGO_MEMBRO,
+      BOOTSTRAP_ADMIN_DISCORD_IDS: `${BOOT_A},${BOOT_B}`,
+      DISCORD_API_BASE: falsos.discordApiBase,
+    });
+
+  async function subirApp(): Promise<void> {
+    const env = envBase();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule.forRoot(env, { keyResolver: createLocalJWKSet({ keys: [publicJwk] }) })],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app, env);
+    await app.init();
+  }
+
+  async function novoUsuario(discordId: string): Promise<{ token: string; sub: string }> {
+    const sub = randomUUID();
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: 'ES256', kid: KID })
+      .setIssuer(`${falsos.supabaseUrl}/auth/v1`)
+      .setAudience('authenticated')
+      .setSubject(sub)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+    falsos.usuariosSupabase.set(token, {
+      tipo: 'ok',
+      body: { id: sub, identities: [{ provider: 'discord', id: discordId }] },
+    });
+    falsos.membrosDiscord.set(discordId, {
+      modo: 'ok',
+      roles: [CARGO_MEMBRO],
+      user: { id: discordId, username: `u${discordId.slice(-4)}`, global_name: null },
+    });
+    return { token, sub };
+  }
+
+  const sessao = (token: string) =>
+    request(app.getHttpServer()).post('/me/sessao').set('Authorization', `Bearer ${token}`);
+
+  beforeAll(async () => {
+    falsos = await iniciarExternosFalsos(GUILD_ID);
+    const pair = await generateKeyPair('ES256', { extractable: true });
+    privateKey = pair.privateKey;
+    publicJwk = { ...(await exportJWK(pair.publicKey)), kid: KID, alg: 'ES256' };
+    dono = new pg.Client({ connectionString: inject('adminDbUrl') });
+    await dono.connect();
+  });
+
+  afterAll(async () => {
+    await dono.query('BEGIN');
+    await dono.query('SET LOCAL session_replication_role = replica');
+    await dono.query('TRUNCATE role_changes, profile_handles, profiles CASCADE');
+    await dono.query('COMMIT');
+    await dono.query('UPDATE sync_state SET last_full_sync_at = NULL');
+    await dono.end();
+    await falsos.fechar();
+  });
+
+  beforeEach(async () => {
+    falsos.limpar();
+    await dono.query('BEGIN');
+    await dono.query('SET LOCAL session_replication_role = replica');
+    await dono.query('TRUNCATE role_changes, profile_handles, profiles CASCADE');
+    await dono.query('COMMIT');
+    await subirApp();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('o 21º login do mesmo usuário recebe 429 e outro usuário entra normalmente (T-03-61)', async () => {
+    const a = await novoUsuario(MEMBRO_ID);
+    const b = await novoUsuario('777000111222333555');
+    for (let i = 1; i <= 20; i++) {
+      expect((await sessao(a.token)).status, `chamada ${i}`).toBe(200);
+    }
+    expect((await sessao(a.token)).status).toBe(429);
+    expect((await sessao(b.token)).status).toBe(200);
+  });
+
+  it('a 31ª mutação do painel do mesmo admin em um minuto recebe 429', async () => {
+    const admin = await novoUsuario(BOOT_A);
+    expect((await sessao(admin.token)).status).toBe(200);
+    const alvo = await novoUsuario(MEMBRO_ID);
+    expect((await sessao(alvo.token)).status).toBe(200);
+    const { rows } = await dono.query('SELECT id FROM profiles WHERE discord_id = $1', [MEMBRO_ID]);
+    const id = rows[0].id as string;
+    const mutar = () =>
+      request(app.getHttpServer())
+        .post(`/admin/pessoas/${id}/publicacao`)
+        .set('Authorization', `Bearer ${admin.token}`)
+        .send({ bloqueada: false });
+    for (let i = 1; i <= 30; i++) {
+      expect((await mutar()).status, `mutação ${i}`).not.toBe(429);
+    }
+    expect((await mutar()).status).toBe(429);
+  });
+
+  it('200 chamadas a /health/live ficam fora do limitador', async () => {
+    for (let i = 1; i <= 200; i++) {
+      expect((await request(app.getHttpServer()).get('/health/live')).status, `ping ${i}`).toBe(
+        200,
+      );
+    }
   });
 });
