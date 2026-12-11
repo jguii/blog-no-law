@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { AvisoSessao } from '@/components/conta/aviso-sessao';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { body, title } from '@/lib/fonts';
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Pular para o conteúdo
         </a>
         <SiteHeader />
+        <AvisoSessao />
         <main id="conteudo">{children}</main>
         <SiteFooter />
       </body>

@@ -90,7 +90,11 @@ describe('escapeClosesMenu', () => {
 // D-22: abaixo de 768px a conta mora no painel ☰, depois da navegação.
 describe('ContaNoPainel (D-22)', () => {
   const ME = {
-    perfil: { handle: 'maria', nome: 'Maria', avatarUrl: null },
+    perfil: {
+      handle: 'maria',
+      nome: 'Maria',
+      avatarUrl: 'https://cdn.discordapp.com/avatars/1/a.png',
+    },
     papel: 'none' as const,
     membro: true,
     podePublicar: true,

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { meResponseSchema } from '@blog/shared/auth';
+import { AVISO_COOKIE } from '@/lib/aviso';
 import { callApi, conferirSessaoNaApi } from '@/lib/api';
 import {
   CONTA_COOKIE,
@@ -8,7 +9,7 @@ import {
   codificarConta,
   decodificarConta,
 } from '@/lib/conta-cookie';
-import { resolverSessao, sessaoWebSchema } from '@/lib/sessao';
+import { conviteDoDiscord, resolverSessao, sessaoWebSchema, tipoDeAviso } from '@/lib/sessao';
 import { authConfig, cookieOptionsFor, sessaoVerificada } from '@/lib/supabase/server';
 
 // Estado da sessão para o header. O layout é estático e não lê cookies (regra da Fase 2): o cliente
@@ -30,6 +31,11 @@ export async function GET() {
     conferir: (token) => conferirSessaoNaApi(token, PRAZO_MS),
   });
 
+  // Aviso de uso único (D-23): lido e apagado na mesma resposta, então nunca volta ao recarregar. O valor
+  // só escolhe um tipo da lista fechada (T-03-39); o convite vem da configuração do servidor (T-03-40).
+  const tipo = tipoDeAviso(store.get(AVISO_COOKIE)?.value);
+  const aviso = tipo ? { tipo, convite: conviteDoDiscord(process.env.DISCORD_INVITE_URL) } : null;
+
   if (config) {
     const opcoes = { ...cookieOptionsFor(config.siteUrl) };
     if (resultado.estado === 'deslogado') {
@@ -43,7 +49,11 @@ export async function GET() {
     }
   }
 
-  return NextResponse.json(sessaoWebSchema.parse(resultado), {
+  if (config && store.has(AVISO_COOKIE)) {
+    store.set(AVISO_COOKIE, '', { ...cookieOptionsFor(config.siteUrl), maxAge: 0 });
+  }
+
+  return NextResponse.json(sessaoWebSchema.parse(aviso ? { ...resultado, aviso } : resultado), {
     headers: { 'Cache-Control': 'no-store' },
   });
 }
