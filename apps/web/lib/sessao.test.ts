@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse } from '@blog/shared/auth';
-import { resolverSessao } from './sessao';
+import { resolverSessao, sessaoWebSchema } from './sessao';
 
 const ME: MeResponse = {
   perfil: {
@@ -35,5 +35,112 @@ describe('resolverSessao', () => {
     expect(r).toEqual({ estado: 'logado', confirmada: true, me: ME });
     expect(buscarMe).toHaveBeenCalledWith('t');
     expect(conferir).not.toHaveBeenCalled();
+  });
+
+  const sessao = { sub: 'u1', token: 't' };
+  const conta = {
+    nome: 'Maria da Conta',
+    avatarUrl: 'https://cdn.discordapp.com/avatars/1/a.png',
+    handle: 'maria',
+  };
+  const falhas = [
+    ['prazo', { ok: false, motivo: 'prazo' }],
+    ['rede', { ok: false, motivo: 'rede' }],
+    ['5xx', { ok: false, motivo: 'http', status: 503 }],
+  ] as const;
+
+  for (const [nome, resultado] of falhas) {
+    it(`GET /me com ${nome} e sessão válida é logado não confirmado, com a conta do cookie (D-30)`, async () => {
+      const r = await resolverSessao({
+        sessao,
+        buscarMe: vi.fn().mockResolvedValue(resultado),
+        conferir: vi.fn(),
+        conta,
+      });
+      expect(r).toEqual({
+        estado: 'logado',
+        confirmada: false,
+        nome: conta.nome,
+        avatarUrl: conta.avatarUrl,
+        handle: 'maria',
+      });
+    });
+  }
+
+  it('sem o cookie nl_conta o não confirmado se chama "Sua conta", sem avatar nem handle', async () => {
+    const r = await resolverSessao({
+      sessao,
+      buscarMe: vi.fn().mockResolvedValue({ ok: false, motivo: 'prazo' }),
+      conferir: vi.fn(),
+      conta: null,
+    });
+    expect(r).toEqual({
+      estado: 'logado',
+      confirmada: false,
+      nome: 'Sua conta',
+      avatarUrl: null,
+      handle: null,
+    });
+  });
+
+  it('GET /me 401 é deslogado', async () => {
+    const r = await resolverSessao({
+      sessao,
+      buscarMe: vi.fn().mockResolvedValue({ ok: false, motivo: 'http', status: 401 }),
+      conferir: vi.fn(),
+      conta,
+    });
+    expect(r).toEqual({ estado: 'deslogado' });
+  });
+
+  it('GET /me 404 sem_perfil confere uma vez e, com 200, é logado confirmado', async () => {
+    const conferir = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      dados: { ...ME, primeiroLogin: true, conferencia: 'ok' },
+    });
+    const r = await resolverSessao({
+      sessao,
+      buscarMe: vi
+        .fn()
+        .mockResolvedValue({ ok: false, motivo: 'http', status: 404, codigo: 'sem_perfil' }),
+      conferir,
+      conta: null,
+    });
+    expect(conferir).toHaveBeenCalledTimes(1);
+    expect(conferir).toHaveBeenCalledWith('t');
+    expect(r).toEqual({ estado: 'logado', confirmada: true, me: ME });
+  });
+
+  it('GET /me 404 sem_perfil com a conferência falhando é não confirmado', async () => {
+    const r = await resolverSessao({
+      sessao,
+      buscarMe: vi
+        .fn()
+        .mockResolvedValue({ ok: false, motivo: 'http', status: 404, codigo: 'sem_perfil' }),
+      conferir: vi.fn().mockResolvedValue({ ok: false, motivo: 'prazo' }),
+      conta,
+    });
+    expect(r).toMatchObject({ estado: 'logado', confirmada: false, nome: conta.nome });
+  });
+});
+
+describe('sessaoWebSchema', () => {
+  it('rejeita um logado não confirmado com papel e um estado desconhecido', () => {
+    expect(sessaoWebSchema.safeParse({ estado: 'talvez' }).success).toBe(false);
+    expect(sessaoWebSchema.safeParse({ estado: 'logado', confirmada: true }).success).toBe(false);
+    expect(sessaoWebSchema.safeParse({ estado: 'logado', confirmada: false }).success).toBe(false);
+  });
+
+  it('não deixa papel passar pelo ramo não confirmado', () => {
+    const r = sessaoWebSchema.safeParse({
+      estado: 'logado',
+      confirmada: false,
+      nome: 'X',
+      avatarUrl: null,
+      handle: null,
+      papel: 'admin',
+    });
+    expect(r.success && 'papel' in r.data).toBe(false);
   });
 });

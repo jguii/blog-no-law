@@ -3,6 +3,8 @@ import { fecharBanco, resetIdentidade } from './support/db';
 import { BOOTSTRAP_ID, CARGO_MEMBRO_ID, novoUsuario, resetDiscordFalso } from './support/discord';
 import { entrarComo } from './support/login';
 
+const DEGRADADO = 'http://127.0.0.1:3202';
+
 // @e2e de docs/bdd/conta.feature.md. A conta no header só existe a partir de 768px; o GoTrue é real e o
 // Discord é falso (03-03).
 
@@ -110,4 +112,84 @@ test('@e2e Sessão continua depois de fechar e reabrir o navegador', async ({
   } finally {
     await reaberto.close();
   }
+});
+
+test('@e2e Sair encerra a sessão só neste aparelho', async ({ page, context }) => {
+  const usuario = novoUsuario({ globalName: NOME, membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario);
+  await page.getByRole('button', { name: `Menu da conta: ${NOME}` }).click();
+
+  // Atrasa a resposta para o estado pendente aparecer antes de a página trocar.
+  await page.route('**/api/sair', async (rota) => {
+    await new Promise((resolver) => setTimeout(resolver, 600));
+    await rota.continue();
+  });
+  const sair = page.getByTestId('item-sair');
+  await sair.click();
+  await expect(sair).toHaveText('Saindo…');
+  await expect(sair).toBeDisabled();
+
+  await page.waitForURL((url) => url.pathname === '/');
+  await expect(
+    page.locator('header').getByRole('link', { name: 'Entrar com Discord' }),
+  ).toBeVisible();
+  const nomes = (await context.cookies()).map((c) => c.name);
+  expect(nomes.filter((n) => n.startsWith('sb-'))).toEqual([]);
+  expect(nomes).not.toContain('nl_conta');
+
+  await page.goBack();
+  await page.reload();
+  await expect(
+    page.locator('header').getByRole('link', { name: 'Entrar com Discord' }),
+  ).toBeVisible();
+});
+
+test('@e2e Sair não funciona por link de outro site nem por GET', async ({ page }) => {
+  const usuario = novoUsuario({ globalName: NOME, membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario);
+
+  const semOrigin = await page.request.post('/api/sair', { maxRedirects: 0 });
+  expect(semOrigin.status()).toBe(403);
+  const outraOrigem = await page.request.post('/api/sair', {
+    maxRedirects: 0,
+    headers: { origin: 'https://evil.example' },
+  });
+  expect(outraOrigem.status()).toBe(403);
+  const porGet = await page.request.get('/api/sair', { maxRedirects: 0 });
+  expect(porGet.status()).toBe(405);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: `Menu da conta: ${NOME}` })).toBeVisible();
+});
+
+test('@e2e API dormindo mostra a pessoa logada só com Sair', async ({ page }) => {
+  const usuario = novoUsuario({ globalName: NOME, membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario);
+
+  // Os cookies valem nas duas portas do 127.0.0.1; o web em 3202 aponta para uma API fechada.
+  await page.goto(`${DEGRADADO}/`);
+  await page.getByRole('button', { name: `Menu da conta: ${NOME}` }).click();
+  const painel = page.getByTestId('menu-conta-painel');
+  await expect(painel.getByTestId('item-sair')).toBeVisible();
+  await expect(painel.getByRole('link')).toHaveCount(0);
+  await expect(painel.getByText(/Admin|Moderador|Membro do clã|Ainda não reconhecido/)).toHaveCount(
+    0,
+  );
+});
+
+test('@e2e Cookie inválido mostra Entrar', async ({ page, context }) => {
+  const usuario = novoUsuario({ globalName: NOME, membro: { cargos: [CARGO_MEMBRO_ID] } });
+  await entrarComo(page, usuario);
+
+  const adulterados = (await context.cookies())
+    .filter((c) => c.name.startsWith('sb-') && c.name.includes('-auth-token'))
+    .map((c) => ({ ...c, value: 'base64-AAAAAAAAAAAA' }));
+  expect(adulterados.length).toBeGreaterThan(0);
+  await context.addCookies(adulterados);
+
+  await page.goto(`${DEGRADADO}/`);
+  await expect(
+    page.locator('header').getByRole('link', { name: 'Entrar com Discord' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('menu-conta')).toHaveCount(0);
 });
