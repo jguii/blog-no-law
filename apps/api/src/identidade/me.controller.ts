@@ -1,4 +1,5 @@
 import { Controller, Get, HttpCode, Inject, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   meResponseSchema,
   sessaoResponseSchema,
@@ -14,6 +15,7 @@ export class MeController {
 
   // O Next chama no login com o JWT da pessoa: confere o cargo, cria ou atualiza o perfil.
   @Post('sessao')
+  @Throttle({ padrao: { limit: 20, ttl: 60_000 } })
   @HttpCode(200)
   async criarSessao(@CurrentAuth() auth: AuthContext): Promise<SessaoResponse> {
     return sessaoResponseSchema.parse(await this.sessao.conferirSessao(auth));

@@ -6,11 +6,13 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { TerminusModule } from '@nestjs/terminus';
+import { ThrottlerModule } from '@nestjs/throttler';
 import type { JWTVerifyGetKey } from 'jose';
 import { LoggerModule } from 'nestjs-pino';
 import { AuthGuard } from './auth/auth.guard.js';
 import { JWT_KEY_RESOLVER, remoteResolver } from './auth/jwt-verifier.js';
 import { RolesGuard } from './auth/roles.guard.js';
+import { SubThrottlerGuard } from './auth/sub-throttler.guard.js';
 import { APP_ENV, type AppEnv } from './config/env.js';
 import { DebugController } from './debug/debug.controller.js';
 import { DISCORD_CLIENT, DiscordRestClient } from './discord/discord.client.js';
@@ -97,6 +99,8 @@ export class AppModule {
           ? [ScheduleModule.forRoot()]
           : []),
         TerminusModule,
+        // Armazenamento em memória: a API roda em um container só (CLAUDE.md).
+        ThrottlerModule.forRoot({ throttlers: [{ name: 'padrao', ttl: 60_000, limit: 120 }] }),
         LoggerModule.forRoot({
           pinoHttp:
             options.logDestination === undefined
@@ -123,7 +127,9 @@ export class AppModule {
         // Primeiro guard global: tudo que não é @Public() exige JWT (SEC-01). Os próximos
         // guards (papéis, throttle por sub) entram depois deste.
         { provide: APP_GUARD, useClass: AuthGuard },
-        // Papel lido do banco por requisição (SEC-01). O 03-20 encaixa o throttle por sub entre os dois.
+        // Limite por `sub` (anônimo por IP), depois do AuthGuard para já enxergar `request.auth`.
+        { provide: APP_GUARD, useClass: SubThrottlerGuard },
+        // Papel lido do banco por requisição (SEC-01).
         { provide: APP_GUARD, useClass: RolesGuard },
         { provide: APP_FILTER, useClass: SentryGlobalFilter },
         StatusService,
