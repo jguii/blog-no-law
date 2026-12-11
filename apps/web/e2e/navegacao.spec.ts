@@ -27,7 +27,11 @@ test('@e2e Menu mostra só o que existe', async ({ page, isMobile }) => {
 
   await expect(page.getByRole('button', { name: 'Mudar para tema claro' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeHidden();
-  await expect(page.locator('header').getByText(/Explorar|Perfil|Entrar|em breve/)).toHaveCount(0);
+  await expect(page.locator('header').getByText(/Explorar|Perfil|em breve/)).toHaveCount(0);
+  // D-22: o visitante ganha "Entrar com Discord" no header (a partir de 1024px o texto inteiro).
+  await expect(
+    page.locator('header').getByRole('link', { name: 'Entrar com Discord' }),
+  ).toBeVisible();
 
   await expectNoAxeViolations(page);
 });
