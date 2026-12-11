@@ -174,3 +174,11 @@ None - nenhuma configuração de serviço externo.
 - Arquivos criados existem (migration, `identidade-db.int-spec.ts`, `auth.ts`, `auth.test.ts`, `perfil.ts`, `perfil.test.ts`).
 - Commits `f817309`, `1c26993`, `2d22f61`, `ae1147b`, `3152599` e `e61c73f` estão no ramo.
 - Ressalva: a verificação com Postgres real (Docker) não foi executada; ver "Deviations from Plan".
+
+## Verificação posterior com Postgres real (2026-12-11)
+
+As ressalvas da execução (sem Docker) foram fechadas pelo orquestrador com o `compose.test.yaml` de pé:
+
+- `pnpm exec turbo run test:integration --filter=@blog/api`: 3 arquivos, 54 testes verdes, inclusive a corrida do último admin com duas conexões reais e os specs rodando como `app_api`.
+- `verify-db-security.mjs` contra `blog_test`: modo admin `DB_SECURITY_OK` (inclui `app_api_role_changes_append_only`); modo `--as-app` `APP_API_OK`.
+- `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma`: "No difference detected".
