@@ -62,7 +62,8 @@ for (const tema of TEMAS) {
     await expectNoAxeViolations(page);
 
     await page.goto('/entrar?erro=falha');
-    await expect(page.getByRole('alert')).toBeVisible();
+    // O Next também põe um `role="alert"` vazio (anunciador de rotas): filtra pela caixa de erro.
+    await expect(page.getByRole('alert').filter({ hasText: 'Não deu para entrar' })).toBeVisible();
     await expectNoAxeViolations(page);
   });
 }
