@@ -1,0 +1,99 @@
+# Funcionalidade: Entrar com o Discord e voltar para onde estava
+
+Escrita antes dos testes (BDD). Cada cenário traz a tag do teste que o implementa:
+`@unit` roda no Vitest do web (`apps/web/lib`, `components` e `app`); `@e2e` roda em
+`apps/web/e2e/login.spec.ts` (Playwright, com GoTrue real e Discord falso do 03-03).
+Os cenários marcados "03-19" ganham teste naquele plano.
+
+Como pessoa do clã
+Quero entrar com o meu Discord e voltar para onde eu estava
+Para usar o blog com a minha conta sem criar senha
+
+## Cenário: Membro entra e volta para a página de onde clicou
+
+Tags: `@e2e`
+
+- **Dado** que a pessoa está no servidor do clã com o cargo de membro e lê `/sobre`
+- **Quando** ela vai a Entrar, clica em "Entrar com Discord" e autoriza no Discord
+- **Então** ela volta para `/sobre` (D-23)
+- **E** o perfil dela existe no banco como membro do clã
+
+## Cenário: Conta do Discord sem e-mail entra igual
+
+Tags: `@e2e` (03-19)
+
+- **Dado** que a conta do Discord não tem e-mail
+- **Quando** a pessoa entra
+- **Então** ela entra e volta para a página de origem (AUTH-01)
+
+## Cenário: Cookie da sessão não é legível por JavaScript, não guarda o token do Discord e vale por 400 dias
+
+Tags: `@unit` `@e2e`
+
+- **Dado** que a pessoa entrou
+- **Então** os cookies `sb-…-auth-token` são `httpOnly` e `SameSite=Lax`
+- **E** `document.cookie` não mostra nada com `sb-`
+- **E** nenhum cookie guarda o `provider_token` do Discord
+- **E** o cookie de sessão expira daqui a pelo menos 399 dias, nunca some ao fechar o navegador (D-25)
+- **E** o `Set-Cookie` gerado com as opções da sessão traz `Max-Age=34560000`, `HttpOnly`, `Path=/` e `SameSite=lax`
+
+## Cenário: Destino de volta para fora do site vira a capa
+
+Tags: `@unit` (03-19)
+
+- **Dado** que o destino de volta é `//outro.site`, `https://outro.site`, `/\outro` ou `/auth/callback`
+- **Quando** a pessoa entra
+- **Então** ela volta para a capa (D-23)
+
+## Cenário: Cancelar no Discord mostra o aviso de cancelado
+
+Tags: `@e2e` (03-19)
+
+- **Quando** a pessoa cancela a autorização no Discord
+- **Então** `/entrar` mostra "Você cancelou a entrada no Discord. Quando quiser, é só tentar de novo."
+
+## Cenário: API recusou a conta mostra a falha
+
+Tags: `@e2e` (03-19)
+
+- **Quando** a API recusa a conta depois do Discord
+- **Então** `/entrar` mostra a frase de falha com `role="alert"`
+
+## Cenário: Muitas tentativas mostra o limite
+
+Tags: `@e2e` (03-19)
+
+- **Quando** a API responde 429 ao conferir a sessão
+- **Então** `/entrar` mostra "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo."
+
+## Cenário: Visitante lê tudo sem entrar e encontra Entrar em /entrar
+
+Tags: `@unit` `@e2e`
+
+- **Dado** que a pessoa não entrou
+- **Quando** ela abre `/entrar`
+- **Então** vê o título "Entrar", a explicação de que ler não exige conta, o botão "Entrar com Discord" e a nota de privacidade com link para `/privacidade` (AUTH-04)
+- **E** a página não tem violação de acessibilidade nos dois temas, no desktop e no celular
+
+## Cenário: Erro de login aparece com a frase certa
+
+Tags: `@unit`
+
+- **Quando** `/entrar?erro=cancelado`, `falha`, `sessao` ou `limite` é aberto
+- **Então** um bloco `role="alert"` mostra a frase exata da tabela "Erros do login", antes do botão
+- **E** um `erro` desconhecido não mostra bloco nenhum
+
+## Cenário: Botão Entrar vira "Abrindo o Discord…" ao clicar
+
+Tags: `@unit`
+
+- **Quando** a pessoa clica em "Entrar com Discord"
+- **Então** o texto vira "Abrindo o Discord…", o botão ganha `aria-disabled="true"` e um segundo clique não navega de novo (D-22)
+
+## Cenário: Login sem configuração (preview) mostra a falha
+
+Tags: `@unit`
+
+- **Dado** que faltam `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` ou `SITE_URL`
+- **Quando** a pessoa clica em Entrar
+- **Então** ela cai em `/entrar?erro=falha` e nada quebra
