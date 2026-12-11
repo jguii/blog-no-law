@@ -23,6 +23,8 @@ import { HealthController } from './health/health.controller.js';
 import { AdminDiscordController } from './identidade/admin-discord.controller.js';
 import { AdminPessoasController } from './identidade/admin-pessoas.controller.js';
 import { MeController } from './identidade/me.controller.js';
+import { MembrosController } from './identidade/membros.controller.js';
+import { MembrosService } from './identidade/membros.service.js';
 import { PapeisService } from './identidade/papeis.service.js';
 import { SessaoService } from './identidade/sessao.service.js';
 import { PrismaDatabaseProbe } from './prisma/prisma-database.probe.js';
@@ -113,6 +115,7 @@ export class AppModule {
         HealthController,
         DebugController,
         MeController,
+        MembrosController,
         AdminPessoasController,
         AdminDiscordController,
       ],
@@ -134,6 +137,7 @@ export class AppModule {
         { provide: APP_FILTER, useClass: SentryGlobalFilter },
         StatusService,
         SessaoService,
+        MembrosService,
         PapeisService,
         DiscordSyncService,
         ...(env.DISCORD_SYNC_ENABLED && env.DATABASE_URL !== undefined
