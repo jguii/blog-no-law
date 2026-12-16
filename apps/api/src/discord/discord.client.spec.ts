@@ -81,8 +81,13 @@ describe('DiscordRestClient.buscarMembro', () => {
     expect(chamadas[0]?.authorization).toBe(`Bot ${TOKEN}`);
   });
 
-  it('404 com code 10007 é o único caso que vira fora', async () => {
+  it('404 com code 10007 (Unknown Member) vira fora', async () => {
     resposta = { status: 404, body: { message: 'Unknown Member', code: 10007 } };
+    expect(await criar().buscarMembro(MEMBRO)).toEqual({ tipo: 'fora' });
+  });
+
+  it('404 com code 10013 (Unknown User, conta apagada) também vira fora', async () => {
+    resposta = { status: 404, body: { message: 'Unknown User', code: 10013 } };
     expect(await criar().buscarMembro(MEMBRO)).toEqual({ tipo: 'fora' });
   });
 
