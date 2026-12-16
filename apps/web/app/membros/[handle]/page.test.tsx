@@ -5,11 +5,14 @@ const callApi = vi.fn();
 const notFound = vi.fn(() => {
   throw new Error('NOT_FOUND');
 });
-const permanentRedirect = vi.fn((destino: string) => {
+const redirect = vi.fn((destino: string) => {
   throw new Error(`REDIRECT:${destino}`);
 });
+const permanentRedirect = vi.fn((destino: string) => {
+  throw new Error(`PERMANENT_REDIRECT:${destino}`);
+});
 
-vi.mock('next/navigation', () => ({ notFound, permanentRedirect }));
+vi.mock('next/navigation', () => ({ notFound, redirect, permanentRedirect }));
 vi.mock('@/lib/api', () => ({ callApi }));
 
 const { default: PerfilPage, generateMetadata } = await import('./page');
@@ -28,6 +31,7 @@ const params = (handle: string) => ({ params: Promise.resolve({ handle }) });
 beforeEach(() => {
   callApi.mockReset();
   notFound.mockClear();
+  redirect.mockClear();
   permanentRedirect.mockClear();
 });
 
@@ -92,14 +96,15 @@ describe('página /membros/@handle', () => {
     expect(renderToStaticMarkup(await PerfilPage(params('%40zeca')))).not.toContain('rounded-sm');
   });
 
-  it('@ antigo redireciona de forma permanente para o atual', async () => {
+  it('@ antigo redireciona de forma temporária (307) para o atual, sem 308 preso no cache (WR-09)', async () => {
     callApi.mockResolvedValue({
       ok: true,
       status: 200,
       dados: { tipo: 'movido', handle: 'atual' },
     });
     await expect(PerfilPage(params('%40antigo'))).rejects.toThrow('REDIRECT:/membros/@atual');
-    expect(permanentRedirect).toHaveBeenCalledWith('/membros/@atual');
+    expect(redirect).toHaveBeenCalledWith('/membros/@atual');
+    expect(permanentRedirect).not.toHaveBeenCalled();
   });
 
   it('404 da API vira a 404 do clã', async () => {
