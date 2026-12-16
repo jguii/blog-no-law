@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { permanentRedirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import { Avatar } from '@/components/conta/avatar';
 import { ListaInsignias, SeloPapel } from '@/components/conta/insignia';
 import { NotaDono } from '@/components/conta/nota-dono';
@@ -32,7 +32,9 @@ const DESDE = new Intl.DateTimeFormat('pt-BR', {
 export default async function PerfilPage({ params }: PerfilProps) {
   const { handle } = await params;
   const resposta = await carregar(handle);
-  if (resposta.tipo === 'movido') permanentRedirect(`/membros/@${resposta.handle}`);
+  // Temporário (307), não 308: o navegador guarda o 308 sem prazo, e a API deixa a pessoa voltar ao `@`
+  // antigo (o handle vivo vence a tabela de antigos), o que viraria um laço de redirecionamentos (WR-09).
+  if (resposta.tipo === 'movido') redirect(`/membros/@${resposta.handle}`);
   const { perfil } = resposta;
 
   return (
