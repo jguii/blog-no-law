@@ -50,7 +50,7 @@ async function withServer(config, fn) {
       res.end('{"codigo":"nao_autenticado"}');
       return;
     }
-    if (pathname === '/membros/nao-existe-verificacao') {
+    if (pathname === '/membros/nao_existe_verificacao') {
       res.writeHead(config.membros ?? 404, { 'content-type': 'application/json' });
       res.end(config.membrosBody ?? '{"codigo":"nao_encontrado"}');
       return;
