@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -134,6 +135,7 @@ export class PapeisService {
     try {
       return await this.banco().$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('identidade:admins'))`;
+        await this.exigirAtorAdmin(tx, atorId);
         const alvo = await this.travarAlvo(tx, alvoId);
         const rebaixouASiMesmo = atorId === alvoId && papel !== 'admin' && alvo.role === 'admin';
         if (alvo.role === papel) {
@@ -164,6 +166,9 @@ export class PapeisService {
   ): Promise<ResultadoMudanca> {
     return this.banco().$transaction(async (tx) => {
       const alvo = await this.travarAlvo(tx, alvoId);
+      // Mesmo lock de quem rebaixa admins: a conferência do ator vale até o commit.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('identidade:admins'))`;
+      await this.exigirAtorAdmin(tx, atorId);
       if (alvo.role !== 'none') throw new ConflictException({ codigo: 'bloqueio_indisponivel' });
       if (alvo.publishBlocked === bloqueada) {
         return { pessoa: this.paraPessoa(alvo), rebaixouASiMesmo: false };
@@ -221,6 +226,13 @@ export class PapeisService {
       para: l.para,
     }));
     return { itens, pagina, temMais: linhas.length > POR_PAGINA };
+  }
+
+  // O RolesGuard leu o papel do ator numa requisição anterior à transação. Sob o lock dos admins,
+  // confere de novo: quem foi rebaixado nesse intervalo não age em nome de admin (SEC-01).
+  private async exigirAtorAdmin(tx: Prisma.TransactionClient, atorId: string): Promise<void> {
+    const ator = await tx.profile.findUnique({ where: { id: atorId }, select: { role: true } });
+    if (ator?.role !== 'admin') throw new ForbiddenException();
   }
 
   private async travarAlvo(tx: Prisma.TransactionClient, alvoId: string): Promise<LinhaPerfil> {
