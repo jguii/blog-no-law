@@ -101,7 +101,7 @@ admin_code=$(curl -sS --max-time "$CURL_MAX_TIME" -o /dev/null -w '%{http_code}'
 [ "$admin_code" = "401" ] || fail auth_admin
 
 # Perfil que não existe: 404 com o código `nao_encontrado` (D-19). O corpo vai para arquivo e só é pesquisado.
-membros_code=$(curl -sS --max-time "$CURL_MAX_TIME" -o "$BODY" -w '%{http_code}' "${BASE}/membros/nao-existe-verificacao" 2> /dev/null || true)
+membros_code=$(curl -sS --max-time "$CURL_MAX_TIME" -o "$BODY" -w '%{http_code}' "${BASE}/membros/nao_existe_verificacao" 2> /dev/null || true)
 [ "$membros_code" = "404" ] || fail membros_404
 grep -qF 'nao_encontrado' "$BODY" || fail membros_404
 

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
-import { DiscordAPIError, REST } from '@discordjs/rest';
+import { DiscordAPIError, RateLimitError, REST } from '@discordjs/rest';
 import { Routes } from 'discord-api-types/v10';
 import type { APIGuildMember, APIRole, APIUser } from 'discord-api-types/v10';
 import { APP_ENV, type AppEnv } from '../config/env.js';
@@ -49,7 +49,14 @@ export interface DiscordRestOpcoes {
   retries: number;
 }
 
-const UNKNOWN_MEMBER = 10007;
+// 10007 Unknown Member (saiu do servidor) e 10013 Unknown User (a conta do Discord foi apagada):
+// nos dois casos a pessoa não está mais no clã, então a conferência conclui "fora" (D-02, D-03).
+const FORA_DO_SERVIDOR = new Set([10007, 10013]);
+
+// Espera máxima por um 429 do Discord. Acima disso o cliente rejeita na hora (motivo 'limite') em
+// vez de dormir até o Discord liberar: o login e a ressincronização não podem ficar pendurados e
+// caem no ramo D-04 (falha mantém o estado). Esperas curtas ainda são absorvidas pelo cliente.
+const ESPERA_MAXIMA_429_MS = 2_000;
 
 function paraUsuario(user: APIUser): UsuarioDiscord {
   return {
@@ -61,6 +68,7 @@ function paraUsuario(user: APIUser): UsuarioDiscord {
 }
 
 function motivoDoErro(error: unknown): MotivoFalha {
+  if (error instanceof RateLimitError) return 'limite';
   if (error instanceof DiscordAPIError) {
     if (error.status === 401) return 'token';
     if (error.status === 403) return 'acesso';
@@ -95,6 +103,9 @@ export class DiscordRestClient implements DiscordClient {
             api: env.DISCORD_API_BASE,
             timeout: opcoes?.timeout ?? 10_000,
             retries: opcoes?.retries ?? 2,
+            // O padrão (`null`) dorme sem teto em 429, fora do `timeout` e dos `retries`.
+            rejectOnRateLimit: (dados) =>
+              Math.max(dados.timeToReset, dados.retryAfter) > ESPERA_MAXIMA_429_MS,
           }).setToken(env.DISCORD_BOT_TOKEN);
   }
 
@@ -113,7 +124,7 @@ export class DiscordRestClient implements DiscordClient {
         usuario: paraUsuario(membro.user),
       };
     } catch (error) {
-      if (error instanceof DiscordAPIError && error.code === UNKNOWN_MEMBER)
+      if (error instanceof DiscordAPIError && FORA_DO_SERVIDOR.has(Number(error.code)))
         return { tipo: 'fora' };
       this.restaurarToken();
       return { tipo: 'falha', motivo: motivoDoErro(error) };

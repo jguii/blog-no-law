@@ -119,6 +119,18 @@ test('Dockerfile e .dockerignore: usuário não-root, CA absoluta, SHA, --import
   }
 });
 
+test('smoke-container: o regex de nomes proibidos no Config.Env da imagem cobre todos os segredos da API', () => {
+  const casado = readText('scripts/smoke-container.sh').match(/grep -qiE '(\^\(.*\)\$)'/);
+  assert.ok(casado, 'regex de nomes proibidos não encontrado no script');
+  const proibidos = new RegExp(casado[1], 'i');
+  for (const nome of ['DATABASE_URL', 'SENTRY_DSN', 'DEPLOY_HOOK_URL', 'DISCORD_BOT_TOKEN']) {
+    assert.ok(proibidos.test(nome), `${nome} deveria ser proibido no Config.Env da imagem`);
+  }
+  for (const nome of ['NODE_ENV', 'GIT_SHA', 'PORT']) {
+    assert.ok(!proibidos.test(nome), `${nome} não é segredo`);
+  }
+});
+
 test('DATABASE_URL fora da forma canônica de TLS: NON_CANONICAL_TLS_URL, sem senha e sem docker build', () => {
   const base =
     'postgresql://app_api.projref:' + MARKER + '@aws-0-us-east-1.pooler.supabase.com:5432/postgres';

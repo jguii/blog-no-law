@@ -12,6 +12,7 @@ interface Resposta {
   status: number;
   body: unknown;
   atrasoMs?: number;
+  headers?: Record<string, string>;
 }
 
 let server: Server;
@@ -23,7 +24,10 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     chamadas.push({ url: req.url ?? '', authorization: req.headers.authorization });
     const enviar = (): void => {
-      res.writeHead(resposta.status, { 'content-type': 'application/json' });
+      res.writeHead(resposta.status, {
+        'content-type': 'application/json',
+        ...resposta.headers,
+      });
       res.end(JSON.stringify(resposta.body));
     };
     if (resposta.atrasoMs === undefined) enviar();
@@ -77,8 +81,13 @@ describe('DiscordRestClient.buscarMembro', () => {
     expect(chamadas[0]?.authorization).toBe(`Bot ${TOKEN}`);
   });
 
-  it('404 com code 10007 é o único caso que vira fora', async () => {
+  it('404 com code 10007 (Unknown Member) vira fora', async () => {
     resposta = { status: 404, body: { message: 'Unknown Member', code: 10007 } };
+    expect(await criar().buscarMembro(MEMBRO)).toEqual({ tipo: 'fora' });
+  });
+
+  it('404 com code 10013 (Unknown User, conta apagada) também vira fora', async () => {
+    resposta = { status: 404, body: { message: 'Unknown User', code: 10013 } };
     expect(await criar().buscarMembro(MEMBRO)).toEqual({ tipo: 'fora' });
   });
 
@@ -119,6 +128,19 @@ describe('DiscordRestClient.buscarMembro', () => {
     expect(r).toEqual({ tipo: 'falha', motivo: 'rede' });
   });
 
+  it('429 com Retry-After longo vira falha/limite na hora, sem dormir até o Discord liberar', async () => {
+    resposta = {
+      status: 429,
+      headers: { 'retry-after': '120' },
+      body: { message: 'You are being rate limited.', retry_after: 120, global: false },
+    };
+    const inicio = Date.now();
+    const r = await criar().buscarMembro(MEMBRO);
+    expect(r).toEqual({ tipo: 'falha', motivo: 'limite' });
+    expect(Date.now() - inicio).toBeLessThan(2000);
+    expect(chamadas).toHaveLength(1);
+  });
+
   it('sem token configurado vira falha/token sem nenhuma requisição', async () => {
     const r = await criar({ DISCORD_BOT_TOKEN: undefined }).buscarMembro(MEMBRO);
     expect(r).toEqual({ tipo: 'falha', motivo: 'token' });
@@ -146,6 +168,17 @@ describe('DiscordRestClient.buscarUsuario', () => {
     resposta = { status: 500, body: { message: 'boom', code: 0 } };
     expect(await criar().buscarUsuario(MEMBRO)).toBe('falha');
   });
+
+  it('429 com Retry-After longo devolve falha na hora, sem dormir', async () => {
+    resposta = {
+      status: 429,
+      headers: { 'retry-after': '120' },
+      body: { message: 'You are being rate limited.', retry_after: 120, global: false },
+    };
+    const inicio = Date.now();
+    expect(await criar().buscarUsuario(MEMBRO)).toBe('falha');
+    expect(Date.now() - inicio).toBeLessThan(2000);
+  });
 });
 
 describe('DiscordRestClient.listarCargos', () => {
@@ -164,6 +197,17 @@ describe('DiscordRestClient.listarCargos', () => {
       { id: 'r3', name: 'Sem cor', colorPrimary: 0, position: 1, managed: false },
     ]);
     expect(chamadas[0]?.url).toContain(`/guilds/${GUILD}/roles`);
+  });
+
+  it('429 com Retry-After longo vira falha/limite na hora', async () => {
+    resposta = {
+      status: 429,
+      headers: { 'retry-after': '120' },
+      body: { message: 'You are being rate limited.', retry_after: 120, global: false },
+    };
+    const inicio = Date.now();
+    expect(await criar().listarCargos()).toEqual({ tipo: 'falha', motivo: 'limite' });
+    expect(Date.now() - inicio).toBeLessThan(2000);
   });
 
   it('403 vira falha com motivo acesso', async () => {
