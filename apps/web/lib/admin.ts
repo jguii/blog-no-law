@@ -1,4 +1,10 @@
-import type { Pessoa, Publicacao } from '@blog/shared/papeis';
+import {
+  filtroPapelSchema,
+  pessoasQuerySchema,
+  type FiltroPapel,
+  type Pessoa,
+  type Publicacao,
+} from '@blog/shared/papeis';
 import type { Papel } from '@blog/shared/auth';
 
 // Frases do painel de papéis (UI-SPEC "Painel de papéis", "Diálogo Gerenciar" e "Destructive confirmation").
@@ -79,6 +85,49 @@ export function textoUltimaConferencia(iso: string | null): string {
 export function textoContagem(totalFiltrado: number, total: number): string {
   if (totalFiltrado !== total) return `${totalFiltrado} de ${total} pessoas`;
   return total === 1 ? '1 pessoa' : `${total} pessoas`;
+}
+
+// ── Filtros da lista (D-12): ficam na URL, `?q=&papel=&pagina=`, e funcionam sem JavaScript ─────────────
+
+export type FiltrosDaLista = { q: string; papel: FiltroPapel; pagina: number };
+
+type ParametrosDaUrl = Record<string, string | string[] | undefined>;
+
+const ROTA_PESSOAS = '/admin/papeis';
+const MAX_BUSCA = 64;
+// Teto da página lida da URL: a API recebe um deslocamento de no máximo 5 milhões de linhas, nunca um número absurdo.
+const MAX_PAGINA = 100_000;
+
+function primeiro(valor: string | string[] | undefined): string | undefined {
+  return Array.isArray(valor) ? valor[0] : valor;
+}
+
+// Lê os parâmetros da URL com os schemas do contrato (T-03-72): o que não vale volta ao padrão em vez de virar
+// 400 na API ou uma lista vazia sem explicação. A busca é cortada em 64, o mesmo teto do contrato.
+export function lerFiltros(params: ParametrosDaUrl): FiltrosDaLista {
+  const q = (primeiro(params.q) ?? '').trim().slice(0, MAX_BUSCA);
+  const papel = filtroPapelSchema.safeParse(primeiro(params.papel));
+  const pagina = pessoasQuerySchema.shape.pagina.safeParse(primeiro(params.pagina));
+  return {
+    q,
+    papel: papel.success ? papel.data : 'todos',
+    pagina: pagina.success ? Math.min(pagina.data, MAX_PAGINA) : 1,
+  };
+}
+
+// A query string de uma página da lista, só com o que difere do padrão (`?q=zeta&papel=comum&pagina=2`).
+export function queryPessoas(filtros: FiltrosDaLista, pagina: number = filtros.pagina): string {
+  const busca = new URLSearchParams();
+  if (filtros.q !== '') busca.set('q', filtros.q);
+  if (filtros.papel !== 'todos') busca.set('papel', filtros.papel);
+  if (pagina > 1) busca.set('pagina', String(pagina));
+  const texto = busca.toString();
+  return texto === '' ? '' : `?${texto}`;
+}
+
+// O endereço de uma página da lista no painel, mantendo a busca e o papel.
+export function hrefPessoas(filtros: FiltrosDaLista, pagina: number = filtros.pagina): string {
+  return `${ROTA_PESSOAS}${queryPessoas(filtros, pagina)}`;
 }
 
 // ── Diálogo Gerenciar ───────────────────────────────────────────────────────────────────────────────────

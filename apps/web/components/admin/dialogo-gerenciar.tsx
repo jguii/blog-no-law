@@ -372,7 +372,13 @@ function useAcao(acao: AcaoDoServidor, aoConcluir: (mensagem: string) => void) {
 
 type Props = { pessoa: Pessoa; souEu: boolean; unicoAdmin: boolean };
 
-export function DialogoGerenciar({ pessoa, souEu, unicoAdmin }: Props) {
+// `className` vai só para o botão "Gerenciar" (a 100% no card do celular); o diálogo não muda.
+export function DialogoGerenciar({
+  pessoa,
+  souEu,
+  unicoAdmin,
+  className,
+}: Props & { className?: string }) {
   const [aberto, setAberto] = useState(false);
   const gatilho = useRef<HTMLButtonElement>(null);
   return (
@@ -382,6 +388,7 @@ export function DialogoGerenciar({ pessoa, souEu, unicoAdmin }: Props) {
         variant="secondary"
         size="sm"
         aria-label={`Gerenciar ${pessoa.nome}`}
+        className={className}
         onClick={() => setAberto(true)}
       >
         Gerenciar

@@ -24,7 +24,7 @@ describe('CampoBusca', () => {
   });
 
   it('limita o que se digita ao que a API aceita (64)', () => {
-    expect(html).toContain('maxlength="64"');
+    expect(html).toMatch(/maxlength="64"/i);
   });
 
   it('não usa estilo inline nem cor literal', () => {

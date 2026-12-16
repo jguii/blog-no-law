@@ -392,10 +392,11 @@ test('@e2e Com 51 pessoas a lista tem 50 por página e a página 2 mantém a bus
   page,
 }) => {
   await entrarComo(page, admin());
-  await criarPessoas(51, { prefixo: 'zeta' });
+  // O admin do login mais 50 = 51 pessoas.
+  await criarPessoas(50, { prefixo: 'zeta' });
 
   await page.goto('/admin/papeis');
-  await expect(contagem(page)).toHaveText('52 pessoas');
+  await expect(contagem(page)).toHaveText('51 pessoas');
   await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(50);
   await expect(paginacao(page).getByText('Página 1 de 2')).toBeVisible();
   await expect(paginacao(page).getByRole('link', { name: 'Anterior' })).toHaveCount(0);
@@ -405,9 +406,12 @@ test('@e2e Com 51 pessoas a lista tem 50 por página e a página 2 mantém a bus
   await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(1);
   await expect(paginacao(page).getByText('Página 2 de 2')).toBeVisible();
   await expect(paginacao(page).getByRole('link', { name: 'Próxima' })).toHaveCount(0);
-  await expect(contagem(page)).toHaveText('52 pessoas');
+  await expect(contagem(page)).toHaveText('51 pessoas');
 
-  // Com busca e papel: a contagem vira "{n} de {total}" e os dois filtros sobrevivem à troca de página.
+  // Uma pessoa a mais (52): com busca e papel a contagem vira "{n} de {total}" (51 "zeta" sem papel extra)
+  // e os dois filtros sobrevivem à troca de página.
+  await criarPessoas(1, { prefixo: 'zeta9' });
+  await page.goto('/admin/papeis');
   await filtrar(page, { q: 'zeta', papel: 'comum' });
   await page.waitForURL((url) => url.searchParams.get('q') === 'zeta');
   expect(new URL(page.url()).searchParams.get('pagina')).toBeNull();
@@ -428,7 +432,7 @@ test('@e2e Com 51 pessoas a lista tem 50 por página e a página 2 mantém a bus
   expect(new URL(page.url()).searchParams.get('q')).toBe('zeta');
 });
 
-test('@e2e Com 50 pessoas ou menos a paginação não aparece e a contagem diz "1 pessoa"', async ({
+test('@e2e Contagem em 1 e 50 pessoas sem paginação e filtro por papel acha a publicação bloqueada', async ({
   page,
 }) => {
   await entrarComo(page, admin());
@@ -437,36 +441,39 @@ test('@e2e Com 50 pessoas ou menos a paginação não aparece e a contagem diz "
   await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(1);
   await expect(paginacao(page)).toHaveCount(0);
 
-  await criarPessoas(49, { prefixo: 'zeta' });
-  await page.goto('/admin/papeis');
-  await expect(contagem(page)).toHaveText('50 pessoas');
-  await expect(paginacao(page)).toHaveCount(0);
-});
-
-test('@e2e Filtro por papel acha quem tem a publicação bloqueada', async ({ page }) => {
-  await entrarComo(page, admin());
   await criarPessoas(2, { prefixo: 'bloq', bloqueada: true, membro: true });
   await criarPessoas(3, { prefixo: 'livre', membro: true });
-
   await page.goto('/admin/papeis');
   await expect(contagem(page)).toHaveText('6 pessoas');
   await filtrar(page, { papel: 'bloqueada' });
   await expect(contagem(page)).toHaveText('2 de 6 pessoas');
   await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(2);
   await expect(painelPessoas(page).getByText('Bloqueada', { exact: true })).toHaveCount(2);
-
   await filtrar(page, { papel: 'admin' });
   await expect(contagem(page)).toHaveText('1 de 6 pessoas');
   await expect(painelPessoas(page).getByTestId('linha-pessoa')).toContainText(NOME_ADMIN);
+
+  // Exatamente 50: cabe em uma página, sem "Página 1 de 1".
+  await criarPessoas(44, { prefixo: 'zeta' });
+  await page.goto('/admin/papeis');
+  await expect(contagem(page)).toHaveText('50 pessoas');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(50);
+  await expect(paginacao(page)).toHaveCount(0);
 });
 
-test('@e2e Busca sem resultado mostra "Ninguém encontrado" e "limpe a busca" volta à lista', async ({
+test('@e2e Busca por @, sem resultado e curingas: "Ninguém encontrado" e "limpe a busca" volta à lista', async ({
   page,
 }) => {
   await entrarComo(page, admin());
   await criarPessoas(3, { prefixo: 'zeta' });
 
   await page.goto('/admin/papeis');
+  // Acha pelo @ (zeta001), e o `%` do ILIKE vale como texto, não como curinga.
+  await filtrar(page, { q: 'zeta001' });
+  await expect(contagem(page)).toHaveText('1 de 4 pessoas');
+  await filtrar(page, { q: '%' });
+  await expect(page.getByRole('heading', { level: 3, name: 'Ninguém encontrado' })).toBeVisible();
+
   await filtrar(page, { q: 'ninguem-com-esse-nome' });
   await expect(page.getByRole('heading', { level: 3, name: 'Ninguém encontrado' })).toBeVisible();
   await expect(
@@ -485,41 +492,24 @@ test('@e2e Busca sem resultado mostra "Ninguém encontrado" e "limpe a busca" vo
   await expect(page.getByLabel('Buscar por nome ou @', { exact: true })).toHaveValue('');
 });
 
-test('@e2e A busca acha por @ e ignora curingas do SQL', async ({ page }) => {
-  await entrarComo(page, admin());
-  await criarPessoas(2, { prefixo: 'zeta' });
-
-  await page.goto('/admin/papeis');
-  await filtrar(page, { q: 'zeta001' });
-  await expect(contagem(page)).toHaveText('1 de 3 pessoas');
-  await filtrar(page, { q: '%' });
-  await expect(page.getByRole('heading', { level: 3, name: 'Ninguém encontrado' })).toBeVisible();
-});
-
-test('@e2e Sem JavaScript a busca e o filtro funcionam pela URL', async ({
-  page,
-  browser,
-}, testInfo) => {
+test('@e2e Sem JavaScript a busca e o filtro funcionam pela URL', async ({ page }) => {
   await entrarComo(page, admin());
   await criarPessoas(3, { prefixo: 'zeta' });
   await criarPessoas(2, { prefixo: 'bloq', bloqueada: true });
 
-  const semJs = await browser.newContext({
-    storageState: await page.context().storageState(),
-    javaScriptEnabled: false,
-    baseURL: testInfo.project.use.baseURL,
-  });
-  try {
-    const aba = await semJs.newPage();
-    await aba.goto('/admin/papeis');
-    await filtrar(aba, { q: 'zeta', papel: 'comum' });
-    await aba.waitForURL((url) => url.searchParams.get('q') === 'zeta');
-    expect(new URL(aba.url()).searchParams.get('papel')).toBe('comum');
-    await expect(contagem(aba)).toHaveText('3 de 6 pessoas');
-    await expect(painelPessoas(aba).getByTestId('linha-pessoa')).toHaveCount(3);
-  } finally {
-    await semJs.close();
-  }
+  // Nenhum script do site chega ao navegador: nada hidrata, só o HTML do servidor e o formulário nativo.
+  // (`javaScriptEnabled: false` também impediria o Playwright de preencher o campo.)
+  await page.route(/\.js(\?.*)?$/, (rota) => rota.abort());
+  await page.goto('/admin/papeis');
+  await expect(page.getByRole('search', { name: 'Filtrar pessoas' })).toHaveAttribute(
+    'method',
+    'get',
+  );
+  await filtrar(page, { q: 'zeta', papel: 'comum' });
+  await page.waitForURL((url) => url.searchParams.get('q') === 'zeta');
+  expect(new URL(page.url()).searchParams.get('papel')).toBe('comum');
+  await expect(contagem(page)).toHaveText('3 de 6 pessoas');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(3);
 });
 
 test('@e2e Em 1024px a tabela cabe sem rolagem lateral e abaixo disso a lista vira cards', async ({
@@ -577,15 +567,16 @@ test('@e2e Em 1024px a tabela cabe sem rolagem lateral e abaixo disso a lista vi
   await expect(page.getByTestId('dialogo-gerenciar')).toBeVisible();
 });
 
-for (const tema of TEMAS) {
-  test(`@e2e Lista de pessoas em 1024px e 390px sem violação do axe no tema ${tema}`, async ({
-    page,
-  }) => {
-    await comTema(page, tema);
-    await entrarComo(page, admin());
-    await criarPessoas(1, { prefixo: PREFIXO_LONGO, nome: NOME_LONGO, ultimaFalhou: true });
-    await criarPessoas(50, { prefixo: 'zeta', conferida: false });
+// Um login só para os dois temas: o limite de `POST /me/sessao` é 20 por minuto e o admin é sempre o mesmo `sub`.
+test('@e2e Lista de pessoas em 1024px e 390px sem violação do axe nos dois temas', async ({
+  page,
+}) => {
+  await entrarComo(page, admin());
+  await criarPessoas(1, { prefixo: PREFIXO_LONGO, nome: NOME_LONGO, ultimaFalhou: true });
+  await criarPessoas(50, { prefixo: 'zeta', conferida: false });
 
+  for (const tema of TEMAS) {
+    await comTema(page, tema);
     for (const largura of [1024, 390]) {
       await page.setViewportSize({ width: largura, height: 844 });
       // Lista cheia (filtros, contagem, paginação) com o diálogo fechado e aberto.
@@ -604,5 +595,5 @@ for (const tema of TEMAS) {
       ).toBeVisible();
       await expectNoAxeViolations(page);
     }
-  });
-}
+  }
+});

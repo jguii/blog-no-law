@@ -4,7 +4,7 @@ import type { Pessoa } from '@blog/shared/papeis';
 import {
   CartoesPessoas,
   ContagemPessoas,
-  FiltrosPessoas,
+  CamposDoFiltro,
   PaginacaoPessoas,
   SemResultado,
   TabelaPessoas,
@@ -50,13 +50,11 @@ const FALHOU: Pessoa = {
 
 const SEM_FILTRO = { q: '', papel: 'todos', pagina: 1 } as const;
 
-describe('FiltrosPessoas (D-12): formulário GET que funciona sem JavaScript', () => {
-  const html = renderToStaticMarkup(<FiltrosPessoas filtros={SEM_FILTRO} />);
+describe('CamposDoFiltro (D-12): os campos do formulário GET que funciona sem JavaScript', () => {
+  const html = renderToStaticMarkup(<CamposDoFiltro filtros={SEM_FILTRO} />);
 
-  it('é um <form method="get" role="search"> que volta para a própria rota', () => {
-    expect(html).toMatch(/<form[^>]*method="get"/);
-    expect(html).toMatch(/<form[^>]*role="search"/);
-    expect(html).not.toContain('action=');
+  it('não cria o formulário: o <form method="get" role="search"> é da página', () => {
+    expect(html).not.toContain('<form');
   });
 
   it('tem a busca "Buscar por nome ou @", o select "Papel" e o botão "Filtrar pessoas"', () => {
@@ -85,7 +83,7 @@ describe('FiltrosPessoas (D-12): formulário GET que funciona sem JavaScript', (
 
   it('mostra os filtros da URL nos campos', () => {
     const filtrado = renderToStaticMarkup(
-      <FiltrosPessoas filtros={{ q: 'zeta', papel: 'comum', pagina: 2 }} />,
+      <CamposDoFiltro filtros={{ q: 'zeta', papel: 'comum', pagina: 2 }} />,
     );
     expect(filtrado).toContain('value="zeta"');
     expect(filtrado).toMatch(/<option value="comum"[^>]*selected/);
