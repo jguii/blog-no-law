@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { ehCaminhoInterno } from '@/lib/safe-next';
 
 type Navegar = (destino: string) => void;
 
 // A rota já devolve só caminhos do próprio site; aqui é a segunda barreira antes de navegar (a rota
 // também manda `/entrar?erro=…`, por isso não dá para usar `caminhoSeguro`).
 function destinoDoSite(valor: unknown): string {
-  if (typeof valor !== 'string' || !valor.startsWith('/') || valor.startsWith('//')) return '/';
-  return valor.includes('\\') ? '/' : valor;
+  return ehCaminhoInterno(valor) ? valor : '/';
 }
 
 // Refaz a conferência e navega para o destino que a rota devolve. Chamada de novo, reaproveita a primeira
