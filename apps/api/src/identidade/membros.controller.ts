@@ -1,13 +1,14 @@
 import { Controller, Get, Inject, Param } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { respostaMembroSchema, type RespostaMembro } from '@blog/shared/membros';
 import { Public } from '../auth/decorators.js';
 import { MembrosService } from './membros.service.js';
 
-// Público e sem limite por IP: todas as chamadas vêm do servidor da Vercel (um limite por IP puniria
-// todo mundo junto) e a rota só lê o banco.
+// Público, mas a API é alcançável direto na internet e cada chamada faz de 1 a 3 consultas ao banco.
+// Por isso tem balde por IP (o `SubThrottlerGuard` cai no `req.ip` sem sessão), mais generoso que o
+// padrão porque o BFF da Vercel concentra as chamadas legítimas em poucos IPs.
 @Public()
-@SkipThrottle({ padrao: true })
+@Throttle({ padrao: { limit: 300, ttl: 60_000 } })
 @Controller('membros')
 export class MembrosController {
   constructor(@Inject(MembrosService) private readonly membros: MembrosService) {}
