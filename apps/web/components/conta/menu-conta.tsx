@@ -7,33 +7,21 @@ import { BotaoEntrar } from '@/components/conta/botao-entrar';
 import { ChevronDownIcon } from '@/components/icons';
 import { escapeClosesMenu } from '@/components/menu-teclado';
 import { navItemClassName } from '@/lib/nav';
-import { sessaoWebSchema, type SessaoWeb, type SessaoWebLogada } from '@/lib/sessao';
+import { criarCarregadorSessao, type SessaoWeb, type SessaoWebLogada } from '@/lib/sessao';
 import { cn } from '@/lib/utils';
 
-const DESLOGADO: SessaoWeb = { estado: 'deslogado' };
+// Uma leitura por carregamento da página (D-22): todos os componentes de conta dividem a mesma resposta de
+// `GET /api/sessao`. Só o sucesso fica guardado; a falha não vira "deslogado" e é tentada de novo (WR-11).
+const carregarSessao = criarCarregadorSessao((entrada, init) => fetch(entrada, init));
 
-// Uma promessa por carregamento da página (D-22): todos os componentes de conta dividem a mesma
-// resposta de `GET /api/sessao`. Erro de rede ou resposta fora do contrato é "deslogado".
-let promessa: Promise<SessaoWeb> | null = null;
-
-function carregarSessao(): Promise<SessaoWeb> {
-  promessa ??= fetch('/api/sessao', { cache: 'no-store' })
-    .then((resposta) => resposta.json() as Promise<unknown>)
-    .then((corpo) => {
-      const lido = sessaoWebSchema.safeParse(corpo);
-      return lido.success ? lido.data : DESLOGADO;
-    })
-    .catch(() => DESLOGADO);
-  return promessa;
-}
-
-// `null` enquanto não se sabe (o servidor sempre renderiza esse estado: o layout é estático).
+// `null` enquanto não se sabe, inclusive quando a leitura falhou (o servidor sempre renderiza esse estado: o
+// layout é estático).
 export function useSessao(): SessaoWeb | null {
   const [sessao, setSessao] = useState<SessaoWeb | null>(null);
   useEffect(() => {
     let ativo = true;
     void carregarSessao().then((resultado) => {
-      if (ativo) setSessao(resultado);
+      if (ativo && resultado !== null) setSessao(resultado);
     });
     return () => {
       ativo = false;

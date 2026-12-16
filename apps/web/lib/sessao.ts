@@ -101,6 +101,29 @@ export const sessaoWebSchema = {
   },
 };
 
+// Leitura de `GET /api/sessao` no navegador (D-22): uma promessa por carregamento da página, dividida por todos
+// os componentes de conta. Só o sucesso fica guardado. Erro de rede, resposta que não é 2xx, corpo que não é
+// JSON ou fora do contrato devolve `null` ("não deu para ler", e não "deslogado": D-30) e a próxima leitura
+// tenta de novo (WR-11).
+export function criarCarregadorSessao(fetchImpl: typeof fetch): () => Promise<SessaoWeb | null> {
+  let promessa: Promise<SessaoWeb | null> | null = null;
+  return () => {
+    promessa ??= (async () => {
+      try {
+        const resposta = await fetchImpl('/api/sessao', { cache: 'no-store' });
+        if (!resposta.ok) throw new Error('sessao');
+        const lido = sessaoWebSchema.safeParse((await resposta.json()) as unknown);
+        if (!lido.success) throw new Error('sessao');
+        return lido.data;
+      } catch {
+        promessa = null;
+        return null;
+      }
+    })();
+    return promessa;
+  };
+}
+
 export type ResolverSessaoEntrada = {
   // Resultado de `sessaoVerificada()`: `null` quando não há sessão válida.
   sessao: { sub: string; token: string } | null;
