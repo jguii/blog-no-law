@@ -32,6 +32,57 @@ type ViewProps = {
   aoMudar?: () => void;
 };
 
+// Acima disto o botão "Salvar insígnias" também aparece acima da lista (UI-SPEC S8, backstop E12): quem tem
+// dezenas de cargos não precisa rolar até o fim para salvar.
+export const LIMITE_PARA_REPETIR_BOTAO = 12;
+
+// Nenhum cargo lido ainda (D-15): sem formulário, só o caminho para o "Ressincronizar" do painel.
+function SemCargos() {
+  return (
+    <div className="flex flex-col gap-2" data-testid="sem-cargos">
+      <h3 className="text-body font-bold">Nenhum cargo ainda</h3>
+      <p className="text-body">
+        O bot ainda não leu os cargos do servidor. Use Ressincronizar para buscar agora.
+      </p>
+    </div>
+  );
+}
+
+// O botão com a frase de resultado ao lado. Com o botão repetido, as duas barras mostram a frase (quem salva
+// pelo de cima a vê sem rolar), mas só uma é anunciada pelo leitor de tela: a de baixo, que sempre existe.
+function BarraDeSalvar({
+  pendente,
+  mensagem,
+  falha,
+  anunciar,
+}: Pick<ViewProps, 'pendente' | 'mensagem' | 'falha'> & { anunciar: boolean }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Button type="submit" disabled={pendente}>
+          {pendente ? 'Salvando…' : 'Salvar insígnias'}
+        </Button>
+        <div
+          role={anunciar ? 'status' : undefined}
+          aria-hidden={anunciar ? undefined : true}
+          className="text-body"
+        >
+          {mensagem}
+        </div>
+      </div>
+      {falha && (
+        <p
+          role={anunciar ? 'alert' : undefined}
+          aria-hidden={anunciar ? undefined : true}
+          className="text-body"
+        >
+          {ERRO_GENERICO}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // Sem estado, tudo por props, para testar cada situação em Vitest (ambiente node, sem DOM).
 export function FormInsigniasView({
   cargos,
@@ -41,8 +92,13 @@ export function FormInsigniasView({
   aoEnviar,
   aoMudar,
 }: ViewProps) {
+  if (cargos.length === 0) return <SemCargos />;
+  const repetirBotao = cargos.length > LIMITE_PARA_REPETIR_BOTAO;
   return (
     <form onSubmit={aoEnviar} onChange={aoMudar} className="flex flex-col gap-4">
+      {repetirBotao && (
+        <BarraDeSalvar pendente={pendente} mensagem={mensagem} falha={falha} anunciar={false} />
+      )}
       <ul data-testid="lista-insignias" className="flex flex-col">
         {cargos.map((cargo) => {
           const marcas = marcasDoCargo(cargo);
@@ -70,19 +126,7 @@ export function FormInsigniasView({
           );
         })}
       </ul>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Button type="submit" disabled={pendente}>
-          {pendente ? 'Salvando…' : 'Salvar insígnias'}
-        </Button>
-        <div role="status" className="text-body">
-          {mensagem}
-        </div>
-      </div>
-      {falha && (
-        <p role="alert" className="text-body">
-          {ERRO_GENERICO}
-        </p>
-      )}
+      <BarraDeSalvar pendente={pendente} mensagem={mensagem} falha={falha} anunciar />
     </form>
   );
 }
