@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
   type CanActivate,
   type ExecutionContext,
@@ -9,7 +10,12 @@ import { Reflector } from '@nestjs/core';
 import type { JWTVerifyGetKey } from 'jose';
 import { APP_ENV, type AppEnv } from '../config/env.js';
 import { IS_PUBLIC, type AuthContext } from './decorators.js';
-import { JWT_KEY_RESOLVER, supabaseIssuer, verifySupabaseJwt } from './jwt-verifier.js';
+import {
+  falhaDeInfraDoJwks,
+  JWT_KEY_RESOLVER,
+  supabaseIssuer,
+  verifySupabaseJwt,
+} from './jwt-verifier.js';
 
 const BEARER_PATTERN = /^Bearer (\S+)$/;
 
@@ -49,7 +55,10 @@ export class AuthGuard implements CanActivate {
         supabaseIssuer(this.env.SUPABASE_URL),
       );
       request.auth = { sub, sessionId, token };
-    } catch {
+    } catch (error) {
+      // 503 (e não 401) quando o JWKS do Supabase não respondeu: o BFF trata 401 como sessão
+      // inválida e apagaria o cookie de quem só pegou uma oscilação passageira.
+      if (falhaDeInfraDoJwks(error)) throw new ServiceUnavailableException();
       throw new UnauthorizedException();
     }
     return true;

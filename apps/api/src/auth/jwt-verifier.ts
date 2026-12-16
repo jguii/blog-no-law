@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 // Token de injeção do resolver de chaves: produção usa o JWKS remoto, os testes uma chave local.
 export const JWT_KEY_RESOLVER = Symbol('JWT_KEY_RESOLVER');
@@ -18,6 +18,22 @@ export function remoteResolver(url: string): JWTVerifyGetKey {
   });
 }
 
+// Códigos do jose que indicam falha de infraestrutura ao buscar as chaves (timeout, resposta que não
+// é 200 ou que não é JSON, JWKS malformado), e não um token inválido.
+const CODIGOS_DE_INFRA = new Set<string>([
+  errors.JWKSTimeout.code,
+  errors.JWKSInvalid.code,
+  errors.JOSEError.code,
+]);
+
+// Distingue "o token é inválido" (401) de "não consegui buscar a chave" (503). Só erro do jose que
+// descreve o token conta como token inválido; qualquer outra coisa (timeout, rede, `TypeError` do
+// fetch, JWKS fora do ar) é indisponibilidade do Supabase.
+export function falhaDeInfraDoJwks(error: unknown): boolean {
+  if (!(error instanceof errors.JOSEError)) return true;
+  return CODIGOS_DE_INFRA.has(error.code);
+}
+
 export type VerifiedJwt = { sub: string; sessionId: string | undefined };
 
 // Só ES256 (fecha `none` e HS256 com o segredo legado), com issuer e audience exatos. Devolve
@@ -33,7 +49,7 @@ export async function verifySupabaseJwt(
     algorithms: ['ES256'],
   });
   if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
-    throw new Error('sub ausente');
+    throw new errors.JWTInvalid('sub ausente');
   }
   const sessionId = payload['session_id'];
   return { sub: payload.sub, sessionId: typeof sessionId === 'string' ? sessionId : undefined };
