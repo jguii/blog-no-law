@@ -132,7 +132,7 @@ Plans:
   3. Visitante sem login navega por todas as páginas públicas, e qualquer ação de escrita o convida a entrar com Discord. A API recusa chamadas sem token, com token expirado ou forjado, ou com algoritmo, issuer ou audience errados.
   4. Admin promove e rebaixa usuários entre membro, moderador e admin num painel do blog. Remover o último admin é bloqueado com mensagem clara. As permissões vêm do banco do blog, nunca do token.
   5. Os cenários BDD de login, logout, gate de membro e painel de papéis rodam como E2E na CI (com Discord simulado) e passam, junto com testes negativos de JWT. O login funciona em produção com o Discord real.
-**Plans**: 21/25 plans executed
+**Plans**: 22/25 plans executed
 
 Plans:
 **Wave 1**
@@ -173,7 +173,7 @@ Plans:
 - [x] 03-14-PLAN.md — Painel de papéis: lista de pessoas, diálogo Gerenciar, bloqueio de publicação e último admin
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 03-24-PLAN.md — Painel de papéis: busca, filtros e paginação pela URL, cards no celular e backstop de 1024px
+- [x] 03-24-PLAN.md — Painel de papéis: busca, filtros e paginação pela URL, cards no celular e backstop de 1024px
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 03-15-PLAN.md — Painel: abas Insígnias e Histórico e o botão Ressincronizar
@@ -291,7 +291,7 @@ As fases rodam em ordem numérica: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. 
 |-------|----------------|--------|-----------|
 | 1. Esqueleto no ar com testes e CI | 14/14 | Complete    | 2026-11-26 |
 | 2. Identidade visual No Law | 14/14 | Complete    | 2026-11-29 |
-| 3. Login com Discord e controle de acesso | 21/25 | In Progress | - |
+| 3. Login com Discord e controle de acesso | 22/25 | In Progress | - |
 | 4. Publicar e moderar posts | 0/TBD | Not started | - |
 | 5. Imagens e YouTube nos posts | 0/TBD | Not started | - |
 | 6. Explorar, perfis e acervo | 0/TBD | Not started | - |
