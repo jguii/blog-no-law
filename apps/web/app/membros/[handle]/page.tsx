@@ -1,38 +1,17 @@
 import type { Metadata } from 'next';
-import { notFound, permanentRedirect } from 'next/navigation';
-import { respostaMembroSchema, type PerfilPublico } from '@blog/shared/membros';
+import { permanentRedirect } from 'next/navigation';
+import { Avatar } from '@/components/conta/avatar';
+import { ListaInsignias, SeloPapel } from '@/components/conta/insignia';
+import { NotaDono } from '@/components/conta/nota-dono';
+import { BrushStroke } from '@/components/ornaments/brush-stroke';
 import { Card, CardContent } from '@/components/ui/card';
-import { callApi } from '@/lib/api';
+import { carregar } from './carregar';
 
 // O perfil muda com os cargos e o `@`: montado a cada requisição.
 export const dynamic = 'force-dynamic';
 
 interface PerfilProps {
   params: Promise<{ handle: string }>;
-}
-
-// `/membros/@zeca` chega como `%40zeca`. Sem o `@` na frente a URL não é de perfil.
-function handleDaUrl(bruto: string): string | null {
-  let texto: string;
-  try {
-    texto = decodeURIComponent(bruto);
-  } catch {
-    return null;
-  }
-  return texto.startsWith('@') ? texto.slice(1) : null;
-}
-
-async function carregar(bruto: string) {
-  const handle = handleDaUrl(bruto);
-  if (handle === null) notFound();
-  const resultado = await callApi(`/membros/${encodeURIComponent(handle)}`, {
-    schema: respostaMembroSchema,
-  });
-  if (!resultado.ok) {
-    if (resultado.motivo === 'http' && resultado.status === 404) notFound();
-    throw new Error('Perfil indisponível');
-  }
-  return resultado.dados;
 }
 
 export async function generateMetadata({ params }: PerfilProps): Promise<Metadata> {
@@ -43,17 +22,12 @@ export async function generateMetadata({ params }: PerfilProps): Promise<Metadat
   return { title: `${nome} (@${atual})` };
 }
 
-function Insignias({ insignias }: { insignias: PerfilPublico['insignias'] }) {
-  return (
-    <ul className="flex flex-wrap gap-2" data-testid="perfil-insignias">
-      {insignias.map((i) => (
-        <li key={i.id} className="text-label">
-          {i.nome}
-        </li>
-      ))}
-    </ul>
-  );
-}
+// Mês por extenso e ano no fuso do clã: o servidor da Vercel roda em UTC (P13 da UI-SPEC).
+const DESDE = new Intl.DateTimeFormat('pt-BR', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'America/Sao_Paulo',
+});
 
 export default async function PerfilPage({ params }: PerfilProps) {
   const { handle } = await params;
@@ -62,14 +36,38 @@ export default async function PerfilPage({ params }: PerfilProps) {
   const { perfil } = resposta;
 
   return (
-    <Card className="mx-auto max-w-190">
+    <Card className="mx-auto max-w-190 overflow-hidden">
+      <div aria-hidden="true" className="bg-brand h-1.5" />
       <CardContent className="flex flex-col gap-4">
-        <article className="flex flex-col gap-4">
-          <h1 className="text-display text-balance" id="perfil-nome" data-testid="perfil-nome">
-            {perfil.nome}
-          </h1>
-          <p className="text-body text-muted-foreground">@{perfil.handle}</p>
-          {perfil.insignias.length > 0 && <Insignias insignias={perfil.insignias} />}
+        <article aria-labelledby="perfil-nome" className="flex flex-col gap-4">
+          <header className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <Avatar
+              src={perfil.avatarUrl}
+              nome={perfil.nome}
+              handle={perfil.handle}
+              tamanho={96}
+              carregamento="eager"
+              className="max-sm:size-20"
+            />
+            <div className="flex min-w-0 flex-col gap-1">
+              <h1
+                className="text-display text-balance font-sans font-bold [overflow-wrap:anywhere]"
+                id="perfil-nome"
+                data-testid="perfil-nome"
+              >
+                {perfil.nome}
+              </h1>
+              <p className="text-label text-muted-foreground font-normal">@{perfil.handle}</p>
+              {perfil.papel && <SeloPapel papel={perfil.papel} />}
+            </div>
+          </header>
+          <BrushStroke variant="title" />
+          <p className="text-body text-muted-foreground">
+            No blog desde{' '}
+            <time dateTime={perfil.desde}>{DESDE.format(new Date(perfil.desde))}</time>
+          </p>
+          <ListaInsignias insignias={perfil.insignias} />
+          <NotaDono handle={perfil.handle} />
         </article>
       </CardContent>
     </Card>

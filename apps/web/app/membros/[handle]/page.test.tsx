@@ -55,8 +55,8 @@ describe('página /membros/@handle', () => {
       dados: { tipo: 'perfil', perfil: { ...perfil, desde: '2027-03-01T02:00:00.000Z' } },
     });
     const html = renderToStaticMarkup(await PerfilPage(params('%40zeca')));
-    expect(html).toContain('No blog desde fevereiro de 2027');
-    expect(html).toContain('<time datetime="2027-03-01T02:00:00.000Z"');
+    expect(html).toMatch(/No blog desde <time[^>]*>fevereiro de 2027<\/time>/);
+    expect(html).toMatch(/<time dateTime="2027-03-01T02:00:00.000Z"/);
     expect(html).toContain('width="96"');
     expect(html).toContain('<circle');
     expect(html).toContain('Cargos no Discord');
