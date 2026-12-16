@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoAxeViolations } from './helpers';
+import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
 import {
   criarHistorico,
+  criarPessoas,
   fecharBanco,
   gravarCargosNoBanco,
   historicoDe,
@@ -16,6 +17,7 @@ import {
   novoUsuario,
   registrarUsuario,
   resetDiscordFalso,
+  type CargoDoServidor,
   type UsuarioFalso,
 } from './support/discord';
 import { entrarComo } from './support/login';
@@ -320,4 +322,196 @@ test('@e2e Sem mudanças o histórico diz que nada mudou; marcas das insígnias 
   await expect(
     page.getByRole('checkbox', { name: 'Mostrar Amarelos como insígnia' }),
   ).toBeChecked();
+});
+
+// ── Plano 03-25: backstops E12 (muitos cargos) e E14 (320px), estado vazio (D-15) e axe das duas abas ──────
+
+// 13 cargos de 100 caracteres: os pares são uma palavra só (o pior caso, sem ponto de quebra) e os ímpares
+// têm espaços. O 13º é o cargo que dá "membro", para a marca aparecer no meio da lista.
+function nomeDeCargo(i: number): string {
+  if (i % 2 === 0) return `Cargo${i}`.padEnd(100, 'W');
+  return `Cargo ${i} de nome longo para o servidor do clã `.padEnd(100, 'abcdefghi ').slice(0, 100);
+}
+
+const IDS_CARGOS = Array.from({ length: 13 }, (_, i) =>
+  i === 12 ? CARGO_MEMBRO_ID : `6000000000000003${String(i).padStart(2, '0')}`,
+);
+
+function cargosLongosNoDiscord(): CargoDoServidor[] {
+  return IDS_CARGOS.map((id, i) => ({
+    id,
+    name: nomeDeCargo(i),
+    colors: { primary_color: i % 3 === 0 ? 0xf1c40f : 0x5865f2 },
+    position: 40 - i,
+    managed: false,
+  }));
+}
+
+function cargosLongosNoBanco() {
+  return IDS_CARGOS.map((id, i) => ({
+    id,
+    nome: nomeDeCargo(i),
+    cor: i % 3 === 0 ? 0xf1c40f : 0x5865f2,
+    posicao: 40 - i,
+    visivel: false,
+  }));
+}
+
+function navegacao(page: Page) {
+  return page.getByRole('navigation', { name: 'Seções do painel' });
+}
+
+test('@e2e Com 13 cargos de nome longo o botão do topo salva o mesmo formulário que o de baixo (E12)', async ({
+  page,
+}) => {
+  await definirCargosDoServidor(cargosLongosNoDiscord());
+  await entrarComo(page, admin(), { next: '/admin/papeis' });
+  await page.getByTestId('ressincronizar').click();
+  await expect(page.getByText(/^Pronto: .* 13 cargos conferidos com o Discord\.$/)).toBeVisible();
+
+  await navegacao(page).getByRole('link', { name: 'Insígnias' }).click();
+  const lista = page.getByTestId('lista-insignias');
+  await expect(lista.getByRole('listitem')).toHaveCount(13);
+  // Os 100 caracteres do nome chegam inteiros à tela (texto, nunca HTML).
+  await expect(lista).toContainText(nomeDeCargo(0));
+
+  // Com dois botões a frase de resultado também sai nos dois lugares (uma cópia só é lida pelo leitor de tela).
+  const salvou = page
+    .getByRole('status')
+    .filter({ hasText: 'Insígnias salvas. Os perfis já mostram a escolha nova.' });
+
+  // Dois botões: o de cima antes da lista e o de baixo depois dela.
+  const salvar = page.getByRole('button', { name: 'Salvar insígnias' });
+  await expect(salvar).toHaveCount(2);
+  const [caixaTopo, caixaLista, caixaFim] = await Promise.all([
+    salvar.first().boundingBox(),
+    lista.boundingBox(),
+    salvar.last().boundingBox(),
+  ]);
+  expect(caixaTopo!.y + caixaTopo!.height).toBeLessThanOrEqual(caixaLista!.y);
+  expect(caixaFim!.y).toBeGreaterThanOrEqual(caixaLista!.y + caixaLista!.height);
+
+  // Marca dois cargos e salva pelo botão do topo, sem rolar até o fim da lista.
+  await page.getByRole('checkbox', { name: `Mostrar ${nomeDeCargo(2)} como insígnia` }).check();
+  await page.getByRole('checkbox', { name: `Mostrar ${nomeDeCargo(11)} como insígnia` }).check();
+  await salvar.first().click();
+  await expect(salvou).toBeVisible();
+  await page.reload();
+  await expect(lista.getByRole('checkbox', { checked: true })).toHaveCount(2);
+
+  // O botão de baixo envia o mesmo formulário: mais uma caixa, salva por ele, e ficam as três gravadas.
+  await page.getByRole('checkbox', { name: `Mostrar ${nomeDeCargo(5)} como insígnia` }).check();
+  await page.getByRole('button', { name: 'Salvar insígnias' }).last().click();
+  await expect(salvou).toBeVisible();
+  await page.reload();
+  await expect(lista.getByRole('checkbox', { checked: true })).toHaveCount(3);
+});
+
+// O que passa da área do conteúdo do card fica cortado (o Card tem overflow-hidden): além da rolagem da
+// página, mede o lado direito de cada elemento do painel contra o limite do conteúdo do card.
+async function medirPainel(page: Page) {
+  return page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Seções do painel"]') as HTMLElement;
+    const conteudo = nav.parentElement as HTMLElement;
+    const estilo = getComputedStyle(conteudo);
+    const limite = conteudo.getBoundingClientRect().right - parseFloat(estilo.paddingRight) + 0.5;
+    let maior = 0;
+    for (const el of conteudo.querySelectorAll('*')) {
+      const caixa = el.getBoundingClientRect();
+      if (caixa.width > 0 && caixa.height > 0) maior = Math.max(maior, caixa.right);
+    }
+    const pilulas = [...nav.querySelectorAll('a')].map((a) => {
+      const caixa = a.getBoundingClientRect();
+      return { texto: a.textContent, topo: Math.round(caixa.top), direita: caixa.right };
+    });
+    return {
+      maior,
+      limite,
+      pilulas,
+      rolagemDaPagina: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
+}
+
+// Um login só: o limite de `POST /me/sessao` é 20 por minuto e o admin é sempre o mesmo `sub`.
+test('@e2e Backstop E14: em 320px as três pílulas e as três abas cabem sem rolagem lateral nos dois temas', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const ana = admin();
+  await entrarComo(page, ana, { next: '/admin/papeis' });
+  await gravarCargosNoBanco(cargosLongosNoBanco());
+  await criarHistorico(ana.id, 5);
+  await criarPessoas(2, { prefixo: 'zeta' });
+  await page.setViewportSize({ width: 320, height: 640 });
+
+  for (const tema of TEMAS) {
+    await comTema(page, tema);
+    for (const [href, rotulo] of [
+      ['/admin/papeis', 'Pessoas'],
+      ['/admin/papeis/insignias', 'Insígnias'],
+      ['/admin/papeis/historico', 'Histórico'],
+    ] as const) {
+      await page.goto(href);
+      await expect(navegacao(page).getByRole('link', { name: rotulo })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      const medida = await medirPainel(page);
+      expect(medida.pilulas.map((p) => p.texto)).toEqual(['Pessoas', 'Insígnias', 'Histórico']);
+      for (const pilula of medida.pilulas) {
+        expect(pilula.direita, `${pilula.texto} em ${href} (${tema})`).toBeLessThanOrEqual(
+          medida.limite,
+        );
+      }
+      expect(medida.maior, `${href} (${tema})`).toBeLessThanOrEqual(medida.limite);
+      // Em 320px as pílulas não cabem numa linha só: quebram para a linha de baixo, sem rolagem lateral.
+      expect(new Set(medida.pilulas.map((p) => p.topo)).size, `${href} (${tema})`).toBeGreaterThan(
+        1,
+      );
+      expect(medida.rolagemDaPagina, `${href} (${tema})`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test('@e2e Sem cargo lido a aba Insígnias diz "Nenhum cargo ainda"; com cargos, Insígnias e Histórico passam no axe nos dois temas em 1280px e 390px', async ({
+  page,
+}) => {
+  // 12 passadas do axe (2 temas, 2 larguras, 3 telas), cerca de 1,5 s cada, mais as navegações.
+  test.setTimeout(150_000);
+  const ana = admin();
+  await entrarComo(page, ana, { next: '/admin/papeis' });
+  await criarHistorico(ana.id, 5);
+
+  // Estado vazio (D-15): sem formulário e com o caminho para Ressincronizar.
+  await page.goto('/admin/papeis/insignias');
+  await expect(page.getByRole('heading', { level: 3, name: 'Nenhum cargo ainda' })).toBeVisible();
+  await expect(
+    page.getByText(
+      'O bot ainda não leu os cargos do servidor. Use Ressincronizar para buscar agora.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByTestId('lista-insignias')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Salvar insígnias' })).toHaveCount(0);
+  await expect(page.getByTestId('ressincronizar')).toBeVisible();
+
+  async function passarAxe(rota: string, pronta: () => ReturnType<Page['locator']>) {
+    for (const tema of TEMAS) {
+      await comTema(page, tema);
+      for (const largura of [1280, 390]) {
+        await page.setViewportSize({ width: largura, height: 844 });
+        await page.goto(rota);
+        await expect(pronta()).toBeVisible();
+        await expectNoAxeViolations(page);
+      }
+    }
+  }
+  await passarAxe('/admin/papeis/insignias', () =>
+    page.getByRole('heading', { level: 3, name: 'Nenhum cargo ainda' }),
+  );
+
+  // Com 13 cargos (dois botões "Salvar insígnias", nomes de 100 caracteres) e com o histórico.
+  await gravarCargosNoBanco(cargosLongosNoBanco());
+  await passarAxe('/admin/papeis/insignias', () => page.getByTestId('lista-insignias'));
+  await passarAxe('/admin/papeis/historico', () => page.getByTestId('historico-papeis'));
 });

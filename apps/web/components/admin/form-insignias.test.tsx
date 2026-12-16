@@ -113,3 +113,83 @@ describe('FormInsigniasView', () => {
     expect(render([VETERANOS])).not.toContain('role="alert"');
   });
 });
+
+// Backstop E12 e estado vazio D-15 (plano 03-25).
+function cargosDeNomeLongo(n: number): CargoDiscord[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: String(600000000000000100 + i),
+    nome: `Cargo ${i + 1} ${'x'.repeat(90)}`,
+    cor: 0x5865f2,
+    posicao: 50 - i,
+    visivel: false,
+    daMembro: false,
+  }));
+}
+
+function botoesDeSalvar(html: string): string[] {
+  return html.match(/<button[^>]*type="submit"[^>]*>Salvar insígnias<\/button>/g) ?? [];
+}
+
+describe('FormInsigniasView com muitos cargos (E12)', () => {
+  it('com 13 cargos o botão "Salvar insígnias" aparece no topo e no fim', () => {
+    const html = render(cargosDeNomeLongo(13));
+    expect(botoesDeSalvar(html)).toHaveLength(2);
+    // O de cima vem antes da lista e o de baixo depois dela.
+    const primeiro = html.indexOf('Salvar insígnias');
+    const ultimo = html.lastIndexOf('Salvar insígnias');
+    expect(primeiro).toBeLessThan(html.indexOf('data-testid="lista-insignias"'));
+    expect(ultimo).toBeGreaterThan(html.indexOf('</ul>'));
+  });
+
+  it('os dois botões enviam o mesmo formulário', () => {
+    const html = render(cargosDeNomeLongo(13));
+    expect(html.match(/<form[ >]/g)).toHaveLength(1);
+    const form = html.slice(html.indexOf('<form'), html.indexOf('</form>'));
+    expect(botoesDeSalvar(form)).toHaveLength(2);
+    expect(html).not.toMatch(/<button[^>]*\sform=/);
+  });
+
+  it('com 12 cargos ainda é um botão só', () => {
+    expect(botoesDeSalvar(render(cargosDeNomeLongo(12)))).toHaveLength(1);
+  });
+
+  it('com 13 cargos, pendente, os dois botões dizem "Salvando…" e ficam desabilitados', () => {
+    const html = render(cargosDeNomeLongo(13), { pendente: true });
+    expect(html.match(/<button[^>]*disabled[^>]*>Salvando…<\/button>/g)).toHaveLength(2);
+  });
+
+  it('o resultado e o alerta aparecem uma vez só, mesmo com os dois botões', () => {
+    const html = render(cargosDeNomeLongo(13), { mensagem: 'Insígnias salvas.', falha: true });
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+  });
+
+  it('nome de cargo longo só entra como texto e quebra em qualquer ponto (sem style)', () => {
+    const html = render(cargosDeNomeLongo(13));
+    expect(html).toContain(`Cargo 1 ${'x'.repeat(90)}`);
+    expect(html).toContain('[overflow-wrap:anywhere]');
+    expect(html).not.toContain('style=');
+  });
+});
+
+describe('FormInsigniasView sem nenhum cargo (D-15)', () => {
+  const html = render([]);
+
+  it('mostra o título "Nenhum cargo ainda" e o texto que aponta para Ressincronizar', () => {
+    expect(html).toMatch(/<h3[^>]*>Nenhum cargo ainda<\/h3>/);
+    expect(html).toContain(
+      'O bot ainda não leu os cargos do servidor. Use Ressincronizar para buscar agora.',
+    );
+  });
+
+  it('não tem formulário, lista nem botão de salvar', () => {
+    expect(html).not.toContain('<form');
+    expect(html).not.toContain('data-testid="lista-insignias"');
+    expect(html).not.toContain('Salvar insígnias');
+    expect(html).not.toContain('<button');
+  });
+
+  it('não usa estilo inline', () => {
+    expect(html).not.toContain('style=');
+  });
+});
