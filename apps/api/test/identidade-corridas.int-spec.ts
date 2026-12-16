@@ -1,0 +1,169 @@
+import { randomUUID } from 'node:crypto';
+import { ForbiddenException } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Test } from '@nestjs/testing';
+import {
+  createLocalJWKSet,
+  exportJWK,
+  generateKeyPair,
+  SignJWT,
+  type CryptoKey,
+  type JWK,
+} from 'jose';
+import pg from 'pg';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { AppModule } from '../src/app.module.js';
+import { configureApp } from '../src/app.setup.js';
+import { loadEnv, type AppEnv } from '../src/config/env.js';
+import { PapeisService } from '../src/identidade/papeis.service.js';
+import { iniciarExternosFalsos, type ExternosFalsos } from './support/externos-falsos.js';
+
+// Invariantes sob concorrência e sob estado que mudou entre o guard e a transação (WR-04, WR-05,
+// WR-08 da revisão da fase 3). Postgres real como `app_api`, Supabase e Discord falsos.
+
+const GUILD_ID = '111111111111111111';
+const CARGO_MEMBRO = '222222222222222222';
+const KID = 'corridas-es256-key';
+const BOOT_A = '555000000000000001';
+const BOOT_B = '555000000000000002';
+const MEMBRO_ID = '777000111222333444';
+
+describe('identidade: invariantes sob concorrência', () => {
+  let app: NestExpressApplication;
+  let falsos: ExternosFalsos;
+  let privateKey: CryptoKey;
+  let dono: pg.Client;
+
+  const envBase = (): AppEnv =>
+    loadEnv({
+      GIT_SHA: 'int',
+      NODE_ENV: 'test',
+      DATABASE_URL: inject('appApiUrl'),
+      SUPABASE_URL: falsos.supabaseUrl,
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_teste',
+      DISCORD_BOT_TOKEN: 'bot-token-de-teste',
+      DISCORD_GUILD_ID: GUILD_ID,
+      DISCORD_MEMBER_ROLE_IDS: CARGO_MEMBRO,
+      BOOTSTRAP_ADMIN_DISCORD_IDS: `${BOOT_A},${BOOT_B}`,
+      DISCORD_API_BASE: falsos.discordApiBase,
+    });
+
+  async function assinar(sub: string): Promise<string> {
+    return new SignJWT({})
+      .setProtectedHeader({ alg: 'ES256', kid: KID })
+      .setIssuer(`${falsos.supabaseUrl}/auth/v1`)
+      .setAudience('authenticated')
+      .setSubject(sub)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(privateKey);
+  }
+
+  // Entra pelo fluxo real (POST /me/sessao) e devolve token e id do perfil.
+  async function entrarComo(
+    discordId: string,
+    { membro = false, username = `u${discordId.slice(-4)}` } = {},
+  ): Promise<{ token: string; id: string; sub: string }> {
+    const sub = randomUUID();
+    const token = await assinar(sub);
+    falsos.usuariosSupabase.set(token, {
+      tipo: 'ok',
+      body: { id: sub, identities: [{ provider: 'discord', id: discordId }] },
+    });
+    falsos.membrosDiscord.set(discordId, {
+      modo: 'ok',
+      roles: membro ? [CARGO_MEMBRO] : ['444444444444444444'],
+      user: { id: discordId, username, global_name: null },
+    });
+    const res = await request(app.getHttpServer())
+      .post('/me/sessao')
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    const linha = await dono.query('SELECT id FROM profiles WHERE discord_id = $1', [discordId]);
+    return { token, id: linha.rows[0].id as string, sub };
+  }
+
+  const papelNoBanco = async (id: string): Promise<string> =>
+    (await dono.query('SELECT role FROM profiles WHERE id = $1', [id])).rows[0].role as string;
+
+  async function limparTudo(): Promise<void> {
+    await dono.query('BEGIN');
+    await dono.query('SET LOCAL session_replication_role = replica');
+    await dono.query('TRUNCATE role_changes, profile_handles, profiles CASCADE');
+    await dono.query('COMMIT');
+  }
+
+  beforeAll(async () => {
+    falsos = await iniciarExternosFalsos(GUILD_ID);
+    const pair = await generateKeyPair('ES256', { extractable: true });
+    privateKey = pair.privateKey;
+    const publicJwk: JWK = { ...(await exportJWK(pair.publicKey)), kid: KID, alg: 'ES256' };
+
+    dono = new pg.Client({ connectionString: inject('adminDbUrl') });
+    await dono.connect();
+
+    const env = envBase();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule.forRoot(env, { keyResolver: createLocalJWKSet({ keys: [publicJwk] }) })],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app, env);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await limparTudo();
+    await dono.query('UPDATE sync_state SET last_full_sync_at = NULL');
+    await app.close();
+    await dono.end();
+    await falsos.fechar();
+  });
+
+  beforeEach(async () => {
+    falsos.limpar();
+    await limparTudo();
+  });
+
+  describe('WR-05: o ator é revalidado dentro da transação', () => {
+    // O guard já deixou a requisição passar quando o ator era admin; antes da transação abrir, outro
+    // admin o rebaixou. O serviço tem que recusar, e nada pode ser gravado em nome do ex-admin.
+    async function cenario(): Promise<{ exAdmin: { id: string }; alvo: { id: string } }> {
+      const a = await entrarComo(BOOT_A, { username: 'chefe' });
+      const b = await entrarComo(BOOT_B, { username: 'vice' });
+      await dono.query("UPDATE profiles SET role = 'admin' WHERE id = $1", [b.id]);
+      const alvo = await entrarComo(MEMBRO_ID, { membro: true, username: 'fulano' });
+      await dono.query("UPDATE profiles SET role = 'none' WHERE id = $1", [b.id]);
+      expect(await papelNoBanco(a.id)).toBe('admin');
+      return { exAdmin: b, alvo };
+    }
+
+    it('mudarPapel recusa com 403 quando o ator deixou de ser admin e não grava nada', async () => {
+      const { exAdmin, alvo } = await cenario();
+
+      await expect(
+        app.get(PapeisService).mudarPapel(exAdmin.id, alvo.id, 'moderator'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(await papelNoBanco(alvo.id)).toBe('none');
+      const historico = await dono.query(
+        "SELECT 1 FROM role_changes WHERE actor_profile_id = $1 AND actor_kind = 'admin'",
+        [exAdmin.id],
+      );
+      expect(historico.rowCount).toBe(0);
+    });
+
+    it('definirBloqueio recusa com 403 quando o ator deixou de ser admin e não grava nada', async () => {
+      const { exAdmin, alvo } = await cenario();
+
+      await expect(
+        app.get(PapeisService).definirBloqueio(exAdmin.id, alvo.id, true),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const linha = await dono.query('SELECT publish_blocked FROM profiles WHERE id = $1', [
+        alvo.id,
+      ]);
+      expect(linha.rows[0].publish_blocked).toBe(false);
+    });
+  });
+});
