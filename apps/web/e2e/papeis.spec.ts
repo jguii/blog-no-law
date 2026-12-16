@@ -6,6 +6,7 @@ import {
   fecharBanco,
   historicoDe,
   resetIdentidade,
+  tornarAdmin,
 } from './support/db';
 import {
   BOOTSTRAP_ID,
@@ -40,6 +41,21 @@ function admin(): UsuarioFalso {
     globalName: NOME_ADMIN,
     membro: { cargos: [CARGO_MEMBRO_ID] },
   });
+}
+
+// Os testes do painel de pessoas (03-24 em diante) fazem muitas navegações seguidas e, com o admin do
+// bootstrap, todas caem no mesmo balde por `sub` da API (`GET /me`: 120 por minuto). Junto com o
+// painel-discord.spec isso estourava o limite e o painel mostrava "Painel indisponível". Aqui cada teste
+// tem um admin novo (outro `sub`, outro balde): entra como membro e é promovido depois do primeiro login
+// (promover antes dá `conta_divergente`).
+async function entrarComoAdminNovo(page: Page): Promise<void> {
+  const usuario = novoUsuario({
+    username: 'ana',
+    globalName: NOME_ADMIN,
+    membro: { cargos: [CARGO_MEMBRO_ID] },
+  });
+  await entrarComo(page, usuario);
+  await tornarAdmin(usuario.id);
 }
 
 function membro(): UsuarioFalso {
@@ -333,7 +349,9 @@ for (const tema of TEMAS) {
   test(`@e2e Painel e diálogo sem violação do axe no tema ${tema}`, async ({ page }) => {
     await comTema(page, tema);
     const quemEntra = membro();
-    await prepararAdminEMembro(page, quemEntra, admin());
+    await entrarComo(page, quemEntra);
+    await page.context().clearCookies();
+    await entrarComoAdminNovo(page);
     await page.goto('/admin/papeis');
     await expect(page.getByTestId('painel-pessoas')).toBeVisible();
     await expectNoAxeViolations(page);
@@ -391,7 +409,7 @@ async function medirLargura(page: Page, testid: string) {
 test('@e2e Com 51 pessoas a lista tem 50 por página e a página 2 mantém a busca e o papel', async ({
   page,
 }) => {
-  await entrarComo(page, admin());
+  await entrarComoAdminNovo(page);
   // O admin do login mais 50 = 51 pessoas.
   await criarPessoas(50, { prefixo: 'zeta' });
 
@@ -435,7 +453,7 @@ test('@e2e Com 51 pessoas a lista tem 50 por página e a página 2 mantém a bus
 test('@e2e Contagem em 1 e 50 pessoas sem paginação e filtro por papel acha a publicação bloqueada', async ({
   page,
 }) => {
-  await entrarComo(page, admin());
+  await entrarComoAdminNovo(page);
   await page.goto('/admin/papeis');
   await expect(contagem(page)).toHaveText('1 pessoa');
   await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(1);
@@ -464,7 +482,7 @@ test('@e2e Contagem em 1 e 50 pessoas sem paginação e filtro por papel acha a 
 test('@e2e Busca por @, sem resultado e curingas: "Ninguém encontrado" e "limpe a busca" volta à lista', async ({
   page,
 }) => {
-  await entrarComo(page, admin());
+  await entrarComoAdminNovo(page);
   await criarPessoas(3, { prefixo: 'zeta' });
 
   await page.goto('/admin/papeis');
@@ -493,7 +511,7 @@ test('@e2e Busca por @, sem resultado e curingas: "Ninguém encontrado" e "limpe
 });
 
 test('@e2e Sem JavaScript a busca e o filtro funcionam pela URL', async ({ page }) => {
-  await entrarComo(page, admin());
+  await entrarComoAdminNovo(page);
   await criarPessoas(3, { prefixo: 'zeta' });
   await criarPessoas(2, { prefixo: 'bloq', bloqueada: true });
 
@@ -515,7 +533,7 @@ test('@e2e Sem JavaScript a busca e o filtro funcionam pela URL', async ({ page 
 test('@e2e Em 1024px a tabela cabe sem rolagem lateral e abaixo disso a lista vira cards', async ({
   page,
 }) => {
-  await entrarComo(page, admin());
+  await entrarComoAdminNovo(page);
   await criarPessoas(1, {
     prefixo: PREFIXO_LONGO,
     nome: NOME_LONGO,
@@ -573,7 +591,7 @@ test('@e2e Lista de pessoas em 1024px e 390px sem violação do axe nos dois tem
 }) => {
   // 12 passadas do axe (2 temas, 2 larguras, 3 telas), cerca de 1,5 s cada: o corpo do teste passa de 30 s.
   test.setTimeout(90_000);
-  await entrarComo(page, admin());
+  await entrarComoAdminNovo(page);
   await criarPessoas(1, { prefixo: PREFIXO_LONGO, nome: NOME_LONGO, ultimaFalhou: true });
   await criarPessoas(50, { prefixo: 'zeta', conferida: false });
 
