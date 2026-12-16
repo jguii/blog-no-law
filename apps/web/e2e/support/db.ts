@@ -63,6 +63,15 @@ export async function tornarAdmin(discordId: string): Promise<void> {
   );
 }
 
+// Muda o papel direto no banco (como dono), sem passar pela API: o trigger do último admin continua valendo.
+// Serve para montar o estado do cenário e para simular uma corrida (outro admin mudando por fora).
+export async function definirPapel(
+  discordId: string,
+  papel: 'none' | 'moderator' | 'admin',
+): Promise<void> {
+  await pool().query('UPDATE profiles SET role = $2 WHERE discord_id = $1', [discordId, papel]);
+}
+
 export async function perfilPorDiscordId(discordId: string): Promise<PerfilLinha | null> {
   const { rows } = await pool().query<PerfilLinha>('SELECT * FROM profiles WHERE discord_id = $1', [
     discordId,
