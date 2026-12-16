@@ -21,6 +21,31 @@ describe('caminhoSeguro (D-23, T-03-64)', () => {
     expect(caminhoSeguro('/sobre?x=1#y')).toBe('/sobre?x=1#y');
   });
 
+  it('mantém destinos com `:` na query e rotas que só começam com /entrar (IN-07)', () => {
+    for (const ok of [
+      '/status?x=1:2',
+      '/a?u=https://x.com',
+      '/membros/@zeca?ref=a:b',
+      '/entrarX',
+      '/entrar-no-clube',
+    ]) {
+      expect(caminhoSeguro(ok), ok).toBe(ok);
+    }
+  });
+
+  it('manda /entrar e /auth, com ou sem sufixo, para a capa (evita laço)', () => {
+    for (const ruim of [
+      '/entrar',
+      '/entrar/x',
+      '/entrar?next=/',
+      '/entrar#x',
+      '/auth',
+      '/auth#x',
+    ]) {
+      expect(caminhoSeguro(ruim), ruim).toBe('/');
+    }
+  });
+
   it.each(HOSTIS.map((h) => [String(h), h]))('%s vira /', (_nome, valor) => {
     expect(caminhoSeguro(valor as string | undefined)).toBe('/');
   });
