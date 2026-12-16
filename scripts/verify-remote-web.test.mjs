@@ -18,7 +18,7 @@ const OG_ABSOLUTE = `https://blog-no-law.vercel.app${OG_PATH}`;
 
 const SECURITY_HEADERS = {
   'content-security-policy':
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.discordapp.com; object-src 'none'; frame-ancestors 'none'",
   'x-frame-options': 'DENY',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
@@ -54,6 +54,29 @@ function healthyRoutes() {
       type: 'text/html',
       headers: { 'x-robots-tag': 'noindex, nofollow' },
       body: INSTITUTIONAL,
+    },
+    '/entrar': {
+      status: 200,
+      type: 'text/html',
+      headers: { 'x-robots-tag': 'noindex, nofollow' },
+      body: INSTITUTIONAL,
+    },
+    '/admin/papeis': { status: 404, type: 'text/html', body: 'nao encontrado' },
+    '/api/sessao': {
+      status: 200,
+      type: 'application/json',
+      headers: { 'cache-control': 'no-store' },
+      body: '{"estado":"deslogado"}',
+    },
+    '/entrar/iniciar': {
+      status: 302,
+      type: 'text/plain',
+      headers: {
+        location:
+          'https://abcdefghij.supabase.co/auth/v1/authorize?provider=discord&redirect_to=https%3A%2F%2Fexemplo.test%2Fauth%2Fcallback&code_challenge=XYZ',
+        'set-cookie': 'sb-x-auth-token-code-verifier=SEGREDO-DO-PKCE; Path=/; HttpOnly',
+      },
+      body: '',
     },
     '/sobre': { status: 200, type: 'text/html', body: INSTITUTIONAL },
     '/regras': { status: 200, type: 'text/html', body: INSTITUTIONAL },
@@ -377,6 +400,178 @@ test('a saída nunca traz corpo de resposta', { timeout: 30000 }, async () => {
       const result = await runVerify([baseUrl]);
       assert.equal(result.code, 1);
       assert.ok(!(result.stdout + result.stderr).includes('CORPO-SECRETO'), result.stdout);
+    },
+  );
+});
+
+test(
+  'CSP sem https://cdn.discordapp.com em img-src: REMOTE_WEB_FAIL csp_avatar',
+  { timeout: 30000 },
+  async () => {
+    await expectFail(
+      {
+        '/': {
+          status: 200,
+          type: 'text/html',
+          headers: {
+            ...SECURITY_HEADERS,
+            'content-security-policy':
+              "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'",
+          },
+          body: homeHtml(),
+        },
+      },
+      'csp_avatar',
+    );
+    // O host do Discord fora do img-src (por exemplo, só no connect-src) não vale.
+    await expectFail(
+      {
+        '/': {
+          status: 200,
+          type: 'text/html',
+          headers: {
+            ...SECURITY_HEADERS,
+            'content-security-policy':
+              "default-src 'self'; img-src 'self'; connect-src https://cdn.discordapp.com; object-src 'none'; frame-ancestors 'none'",
+          },
+          body: homeHtml(),
+        },
+      },
+      'csp_avatar',
+    );
+  },
+);
+
+test('/entrar sem noindex: REMOTE_WEB_FAIL noindex:/entrar', { timeout: 30000 }, async () => {
+  await expectFail(
+    { '/entrar': { status: 200, type: 'text/html', body: INSTITUTIONAL } },
+    'noindex:/entrar',
+  );
+});
+
+test(
+  '/admin/papeis visível para visitante: REMOTE_WEB_FAIL admin_404',
+  { timeout: 30000 },
+  async () => {
+    await expectFail(
+      { '/admin/papeis': { status: 200, type: 'text/html', body: INSTITUTIONAL } },
+      'admin_404',
+    );
+    await expectFail(
+      { '/admin/papeis': { status: 307, type: 'text/plain', headers: { location: '/entrar' } } },
+      'admin_404',
+    );
+  },
+);
+
+test(
+  '/api/sessao com outro estado ou sem no-store: REMOTE_WEB_FAIL api_sessao',
+  { timeout: 40000 },
+  async () => {
+    await expectFail(
+      {
+        '/api/sessao': {
+          status: 200,
+          type: 'application/json',
+          headers: { 'cache-control': 'no-store' },
+          body: '{"estado":"logado"}',
+        },
+      },
+      'api_sessao',
+    );
+    await expectFail(
+      {
+        '/api/sessao': {
+          status: 200,
+          type: 'application/json',
+          headers: { 'cache-control': 'public, max-age=60' },
+          body: '{"estado":"deslogado"}',
+        },
+      },
+      'api_sessao',
+    );
+    await expectFail({ '/api/sessao': null }, 'api_sessao');
+  },
+);
+
+test(
+  '/entrar/iniciar sem redirecionar para o authorize do Supabase com provider=discord: REMOTE_WEB_FAIL entrar_iniciar',
+  { timeout: 60000 },
+  async () => {
+    const redireciona = (location) => ({
+      '/entrar/iniciar': { status: 302, type: 'text/plain', headers: { location }, body: '' },
+    });
+    await expectFail({ '/entrar/iniciar': null }, 'entrar_iniciar');
+    await expectFail(
+      { '/entrar/iniciar': { status: 200, type: 'text/html', body: INSTITUTIONAL } },
+      'entrar_iniciar',
+    );
+    await expectFail(redireciona('/entrar?erro=falha'), 'entrar_iniciar');
+    await expectFail(
+      redireciona('https://abcdefghij.supabase.co/auth/v1/authorize?provider=github'),
+      'entrar_iniciar',
+    );
+    // Host fora do esperado: não é um Supabase (https://*.supabase.co).
+    await expectFail(
+      redireciona('https://malicioso.example.com/auth/v1/authorize?provider=discord'),
+      'entrar_iniciar',
+    );
+    await expectFail(
+      redireciona('http://abcdefghij.supabase.co/auth/v1/authorize?provider=discord'),
+      'entrar_iniciar',
+    );
+  },
+);
+
+test('VERIFY_AUTH_ORIGIN fixa a origem esperada do authorize', { timeout: 40000 }, async () => {
+  const location = 'http://127.0.0.1:54321/auth/v1/authorize?provider=discord&code_challenge=XYZ';
+  const rota = {
+    '/entrar/iniciar': { status: 302, type: 'text/plain', headers: { location }, body: '' },
+  };
+  await withServer(rota, async (baseUrl) => {
+    const result = await runVerify([baseUrl], {
+      env: { VERIFY_AUTH_ORIGIN: 'http://127.0.0.1:54321' },
+    });
+    assert.equal(result.code, 0, result.stdout + result.stderr);
+  });
+  await withServer(rota, async (baseUrl) => {
+    const result = await runVerify([baseUrl], {
+      env: { VERIFY_AUTH_ORIGIN: 'http://127.0.0.1:9999' },
+    });
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.ok(result.stdout.includes('REMOTE_WEB_FAIL entrar_iniciar'), result.stdout);
+  });
+});
+
+test('a saída nunca traz o cookie do PKCE nem o corpo da sessão', { timeout: 40000 }, async () => {
+  await withServer(
+    {
+      '/api/sessao': {
+        status: 200,
+        type: 'application/json',
+        headers: { 'cache-control': 'no-store' },
+        body: '{"estado":"CORPO-SECRETO-DA-SESSAO"}',
+      },
+    },
+    async (baseUrl) => {
+      const result = await runVerify([baseUrl]);
+      assert.equal(result.code, 1);
+      assert.ok(!(result.stdout + result.stderr).includes('CORPO-SECRETO'), result.stdout);
+    },
+  );
+  await withServer(
+    {
+      '/entrar/iniciar': {
+        status: 200,
+        type: 'text/html',
+        headers: { 'set-cookie': 'sb-x=SEGREDO-DO-PKCE' },
+        body: '',
+      },
+    },
+    async (baseUrl) => {
+      const result = await runVerify([baseUrl]);
+      assert.equal(result.code, 1);
+      assert.ok(!(result.stdout + result.stderr).includes('SEGREDO-DO-PKCE'), result.stdout);
     },
   );
 });

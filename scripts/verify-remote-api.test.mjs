@@ -40,6 +40,21 @@ async function withServer(config, fn) {
       res.end('{}');
       return;
     }
+    if (pathname === '/me') {
+      res.writeHead(config.me ?? 401, { 'content-type': 'application/json' });
+      res.end('{"codigo":"nao_autenticado"}');
+      return;
+    }
+    if (pathname === '/admin/pessoas') {
+      res.writeHead(config.adminPessoas ?? 401, { 'content-type': 'application/json' });
+      res.end('{"codigo":"nao_autenticado"}');
+      return;
+    }
+    if (pathname === '/membros/nao-existe-verificacao') {
+      res.writeHead(config.membros ?? 404, { 'content-type': 'application/json' });
+      res.end(config.membrosBody ?? '{"codigo":"nao_encontrado"}');
+      return;
+    }
     if (pathname === '/_debug/error') {
       res.writeHead(config.debug ?? 404, { 'content-type': 'application/json' });
       res.end('{}');
@@ -195,3 +210,48 @@ test(
     });
   },
 );
+
+test(
+  'login e acesso: /me e /admin/pessoas sem token precisam responder 401',
+  { timeout: 30000 },
+  async () => {
+    await withServer({ me: 200 }, async (baseUrl) => {
+      const result = await runVerify(baseUrl, SHA);
+      assert.equal(result.code, 1, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes('REMOTE_API_FAIL auth_me'), result.stdout);
+    });
+
+    await withServer({ adminPessoas: 200 }, async (baseUrl) => {
+      const result = await runVerify(baseUrl, SHA);
+      assert.equal(result.code, 1, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes('REMOTE_API_FAIL auth_admin'), result.stdout);
+    });
+  },
+);
+
+test(
+  'perfil inexistente: /membros/{inexistente} precisa responder 404 com nao_encontrado',
+  { timeout: 30000 },
+  async () => {
+    await withServer({ membros: 200 }, async (baseUrl) => {
+      const result = await runVerify(baseUrl, SHA);
+      assert.equal(result.code, 1, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes('REMOTE_API_FAIL membros_404'), result.stdout);
+    });
+
+    await withServer({ membrosBody: '{"codigo":"outro"}' }, async (baseUrl) => {
+      const result = await runVerify(baseUrl, SHA);
+      assert.equal(result.code, 1, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes('REMOTE_API_FAIL membros_404'), result.stdout);
+    });
+  },
+);
+
+test('a saída nunca traz o corpo das respostas de acesso', { timeout: 30000 }, async () => {
+  await withServer({ me: 200, membrosBody: 'CORPO-SECRETO-DO-MEMBRO' }, async (baseUrl) => {
+    const result = await runVerify(baseUrl, SHA);
+    assert.equal(result.code, 1);
+    assert.ok(!(result.stdout + result.stderr).includes('CORPO-SECRETO'), result.stdout);
+    assert.ok(!(result.stdout + result.stderr).includes('nao_autenticado'), result.stdout);
+  });
+});
