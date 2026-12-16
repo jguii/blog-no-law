@@ -263,4 +263,36 @@ describe('identidade: invariantes sob concorrência', () => {
       }
     });
   });
+  describe('WR-04: o discord_id da identidade tem que ser o do perfil', () => {
+    it('recusa com 409 conta_divergente quando o Supabase passa a devolver outra conta do Discord', async () => {
+      const pessoa = await entrarComo(MEMBRO_ID, { username: 'fulano' });
+      // Mesmo usuário do Supabase, agora com uma identidade Discord diferente (e de bootstrap).
+      falsos.usuariosSupabase.set(pessoa.token, {
+        tipo: 'ok',
+        body: { id: pessoa.sub, identities: [{ provider: 'discord', id: BOOT_A }] },
+      });
+      falsos.membrosDiscord.set(BOOT_A, {
+        modo: 'ok',
+        roles: [CARGO_MEMBRO],
+        user: { id: BOOT_A, username: 'intruso', global_name: null },
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/me/sessao')
+        .set('Authorization', `Bearer ${pessoa.token}`);
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ codigo: 'conta_divergente' });
+      const linha = await dono.query(
+        'SELECT discord_id, role, clan_member, display_name FROM profiles WHERE id = $1',
+        [pessoa.id],
+      );
+      expect(linha.rows[0]).toMatchObject({
+        discord_id: MEMBRO_ID,
+        role: 'none',
+        clan_member: false,
+      });
+      expect(linha.rows[0].display_name).not.toBe('intruso');
+    });
+  });
 });
