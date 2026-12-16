@@ -6,6 +6,7 @@ import {
   type Publicacao,
 } from '@blog/shared/papeis';
 import type { Papel } from '@blog/shared/auth';
+import type { ResultadoSincronizacao } from '@blog/shared/insignias';
 
 // Frases do painel de papéis (UI-SPEC "Painel de papéis", "Diálogo Gerenciar" e "Destructive confirmation").
 // Módulo puro: sem imports de servidor, para a tela, as Server Actions e os testes usarem as mesmas frases.
@@ -254,7 +255,9 @@ export function mensagemResultado(acao: AcaoPainel, antes: Pick<Pessoa, 'nome' |
   return `${nome} não tem mais o papel de ${anterior}.`;
 }
 
-const ERRO_GENERICO =
+// A falha genérica da confirmação: também vale para salvar as insígnias e para a ressincronização que
+// estoura o prazo (a rodada pode seguir na API; a linha de última conferência mostra o resultado real).
+export const ERRO_GENERICO =
   'Não deu para salvar a mudança. Tente de novo; se continuar, a API pode estar acordando (leva até um minuto).';
 
 // Erro da confirmação (`role="alert"`). O 401 não passa por aqui: vai para `/entrar`.
@@ -273,4 +276,26 @@ export function mensagemErro(
 // SITE_URL muda papel. A API continua sendo quem autoriza.
 export function origemPermitida(origem: string | null, siteUrl: URL): boolean {
   return origem !== null && origem === siteUrl.origin;
+}
+
+// ── Ressincronizar e insígnias (03-15) ──────────────────────────────────────────────────────────────────
+
+export const MENSAGEM_INSIGNIAS_SALVAS = 'Insígnias salvas. Os perfis já mostram a escolha nova.';
+
+export type EntradaSincronizacao =
+  { ok: true; resultado: ResultadoSincronizacao } | { ok: false; status?: number; codigo?: string };
+
+// `alerta`: a frase vai para um `role="alert"` (falha); as outras, para o `role="status"`.
+export type MensagemSincronizacao = { texto: string; alerta: boolean };
+
+// A frase do resultado do "Ressincronizar" (D-02, D-04).
+export function mensagemSincronizacao(entrada: EntradaSincronizacao): MensagemSincronizacao {
+  if (entrada.ok) {
+    const { conferidos, cargos } = entrada.resultado;
+    return {
+      texto: `Pronto: ${conferidos} perfis e ${cargos} cargos conferidos com o Discord.`,
+      alerta: false,
+    };
+  }
+  return { texto: ERRO_GENERICO, alerta: true };
 }

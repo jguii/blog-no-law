@@ -11,18 +11,11 @@ import {
   TabelaPessoas,
 } from '@/components/admin/lista-pessoas';
 import { hrefPessoas, lerFiltros, queryPessoas } from '@/lib/admin';
-import { callApi, type CallApiResult } from '@/lib/api';
-import { carregarAdmin } from './acesso';
+import { callApi } from '@/lib/api';
+import { carregarAdmin, semAcesso } from './acesso';
 
 // Depende da sessão e da URL (`?q=&papel=&pagina=`): montada a cada requisição.
 export const dynamic = 'force-dynamic';
-
-// A API recusou o token ou o papel: o painel deixa de existir para a pessoa (a 404 do clã).
-function semAcesso(resposta: CallApiResult<unknown>): boolean {
-  return (
-    !resposta.ok && resposta.motivo === 'http' && [401, 403, 404].includes(resposta.status ?? 0)
-  );
-}
 
 type PessoasPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

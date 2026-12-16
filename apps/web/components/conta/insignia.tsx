@@ -26,12 +26,26 @@ function Ponto({ cor }: { cor: number }) {
   );
 }
 
+const CLASSES_INSIGNIA =
+  'text-label border-border bg-muted text-foreground inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-1';
+
 export function Insignia({ nome, cor }: { nome: string; cor: number }) {
   return (
-    <li className="text-label border-border bg-muted text-foreground inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-1">
+    <li className={CLASSES_INSIGNIA}>
       <Ponto cor={cor} />
       <span className="[overflow-wrap:anywhere]">{nome}</span>
     </li>
+  );
+}
+
+// A mesma insígnia, sem o `<li>`: a prévia da aba Insígnias do painel (D-16), que já mora dentro de um item
+// de lista. Sai exatamente como no perfil, no tema atual.
+export function PreviaInsignia({ nome, cor }: { nome: string; cor: number }) {
+  return (
+    <span className={CLASSES_INSIGNIA}>
+      <Ponto cor={cor} />
+      <span className="[overflow-wrap:anywhere]">{nome}</span>
+    </span>
   );
 }
 

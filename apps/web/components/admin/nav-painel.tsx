@@ -4,9 +4,12 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { navItemClassName } from '@/lib/nav';
 
-// As abas do painel são rotas (UI-SPEC P7), não abas ARIA. Esta onda só tem "Pessoas"; o 03-15 acrescenta
-// "Insígnias" e "Histórico" junto com as páginas.
-export const ABAS_PAINEL = [{ href: '/admin/papeis', rotulo: 'Pessoas' }] as const;
+// As abas do painel são rotas (UI-SPEC P7), não abas ARIA.
+export const ABAS_PAINEL = [
+  { href: '/admin/papeis', rotulo: 'Pessoas' },
+  { href: '/admin/papeis/insignias', rotulo: 'Insígnias' },
+  { href: '/admin/papeis/historico', rotulo: 'Histórico' },
+] as const;
 
 export function NavPainel() {
   const pathname = usePathname();

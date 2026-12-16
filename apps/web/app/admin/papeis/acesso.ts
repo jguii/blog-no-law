@@ -42,3 +42,10 @@ export const carregarAdmin = cache(async (): Promise<AcessoAdmin> => {
   if (decisao.estado === 'negado') notFound();
   return decisao;
 });
+
+// A API recusou o token ou o papel: o painel deixa de existir para a pessoa (a 404 do clã).
+export function semAcesso(resposta: CallApiResult<unknown>): boolean {
+  return (
+    !resposta.ok && resposta.motivo === 'http' && [401, 403, 404].includes(resposta.status ?? 0)
+  );
+}

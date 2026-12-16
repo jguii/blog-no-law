@@ -3,10 +3,16 @@
 import { revalidatePath } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { papelSchema } from '@blog/shared/auth';
+import {
+  insigniasResponseSchema,
+  resultadoSincronizacaoSchema,
+  salvarInsigniasBodySchema,
+  type ResultadoSincronizacao,
+} from '@blog/shared/insignias';
 import { resultadoMudancaSchema } from '@blog/shared/papeis';
 import { callApi, type CallApiResult } from '@/lib/api';
 import { AVISO_COOKIE } from '@/lib/aviso';
-import { mensagemResultado, origemPermitida } from '@/lib/admin';
+import { MENSAGEM_INSIGNIAS_SALVAS, mensagemResultado, origemPermitida } from '@/lib/admin';
 import {
   authConfig,
   cookieOptionsFor,
@@ -22,11 +28,16 @@ export type ResultadoAcao =
   | { ok: true; mensagem: string; irPara?: string }
   | { ok: false; irPara?: string; status?: number; codigo?: string };
 
+type Falha = Extract<ResultadoAcao, { ok: false }>;
+
+// Resultado do "Ressincronizar": o contrato da rodada (a frase é montada na tela) ou a falha da chamada.
+export type ResultadoRessincronizar = { ok: true; resultado: ResultadoSincronizacao } | Falha;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAINEL = '/admin/papeis';
 const VOLTA_AO_PAINEL = `/entrar?erro=sessao&next=${PAINEL}`;
-const FALHA: ResultadoAcao = { ok: false };
-const SESSAO_EXPIRADA: ResultadoAcao = { ok: false, irPara: VOLTA_AO_PAINEL };
+const FALHA: Falha = { ok: false };
+const SESSAO_EXPIRADA: Falha = { ok: false, irPara: VOLTA_AO_PAINEL };
 
 function texto(formData: FormData, campo: string): string {
   const valor = formData.get(campo);
@@ -35,7 +46,7 @@ function texto(formData: FormData, campo: string): string {
 
 // Antes de qualquer coisa: a origem da requisição (T-03-48, além da checagem nativa do Next) e a sessão
 // (T-03-47). Quem autoriza de verdade é a API (`@Papeis('admin')`), que relê o papel no banco.
-type Preparo = { token: string; config: AuthConfig } | { falha: ResultadoAcao };
+type Preparo = { token: string; config: AuthConfig } | { falha: Falha };
 
 async function prepararAcao(): Promise<Preparo> {
   const config = authConfig();
@@ -49,7 +60,7 @@ async function prepararAcao(): Promise<Preparo> {
 
 // 401: a sessão acabou, volta para Entrar. 403: a pessoa deixou de ser admin, e o painel passa a ser a 404.
 // O resto (409, 5xx, prazo) fica na confirmação, que mostra a mensagem.
-function falhaDaApi(resposta: Extract<CallApiResult<unknown>, { ok: false }>): ResultadoAcao {
+function falhaDaApi(resposta: Extract<CallApiResult<unknown>, { ok: false }>): Falha {
   if (resposta.motivo === 'http') {
     if (resposta.status === 401) return SESSAO_EXPIRADA;
     if (resposta.status === 403) return { ok: false, irPara: PAINEL };
@@ -130,4 +141,51 @@ export async function mudarPublicacao(
       { nome, papel: 'none' },
     ),
   };
+}
+
+// Server Action do botão "Ressincronizar" (D-02): confere todos os perfis e relê os cargos agora. A rodada
+// pode demorar (um clã grande, Discord lento): o prazo é de 80 s, abaixo do `maxDuration` de 90 s do layout.
+// A API recusa com 409 `sincronizacao_recente` em menos de 1 min e com outra rodada em andamento (T-03-50).
+export async function ressincronizar(): Promise<ResultadoRessincronizar> {
+  const preparo = await prepararAcao();
+  if ('falha' in preparo) return preparo.falha;
+
+  const resposta = await callApi('/admin/ressincronizar', {
+    metodo: 'POST',
+    token: preparo.token,
+    schema: resultadoSincronizacaoSchema,
+    prazoMs: 80_000,
+  });
+  if (!resposta.ok) return falhaDaApi(resposta);
+
+  // A linha "Última conferência geral" é do layout: ele precisa ser lido de novo.
+  revalidatePath(PAINEL, 'layout');
+  return { ok: true, resultado: resposta.dados };
+}
+
+// Server Action da aba Insígnias (D-15): grava quais cargos aparecem nos perfis. Os ids marcados vêm dos
+// checkboxes `visivel`; o contrato os limita a 250 ids do Discord, e a API só aceita cargos não gerenciados.
+export async function salvarInsignias(
+  _anterior: ResultadoAcao | null,
+  formData: FormData,
+): Promise<ResultadoAcao> {
+  const visiveis = formData.getAll('visivel').filter((v): v is string => typeof v === 'string');
+  const corpo = salvarInsigniasBodySchema.safeParse({ visiveis });
+  if (!corpo.success) return FALHA;
+
+  const preparo = await prepararAcao();
+  if ('falha' in preparo) return preparo.falha;
+
+  const resposta = await callApi('/admin/insignias', {
+    metodo: 'PUT',
+    token: preparo.token,
+    corpo: corpo.data,
+    schema: insigniasResponseSchema,
+    prazoMs: 20_000,
+  });
+  if (!resposta.ok) return falhaDaApi(resposta);
+
+  revalidatePath(PAINEL, 'layout');
+  revalidatePath('/membros', 'layout');
+  return { ok: true, mensagem: MENSAGEM_INSIGNIAS_SALVAS };
 }
