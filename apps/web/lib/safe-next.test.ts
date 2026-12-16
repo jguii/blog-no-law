@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caminhoSeguro, conviteParaEntrar } from './safe-next';
+import { caminhoSeguro, conviteParaEntrar, ehCaminhoInterno } from './safe-next';
 
 const HOSTIS = [
   '//evil.com',
@@ -23,6 +23,36 @@ describe('caminhoSeguro (D-23, T-03-64)', () => {
 
   it.each(HOSTIS.map((h) => [String(h), h]))('%s vira /', (_nome, valor) => {
     expect(caminhoSeguro(valor as string | undefined)).toBe('/');
+  });
+});
+
+describe('ehCaminhoInterno (WR-12)', () => {
+  it('aceita caminhos do próprio site, inclusive os que o login usa', () => {
+    for (const ok of ['/', '/sobre?x=1#y', '/entrar?erro=falha', '/auth/callback']) {
+      expect(ehCaminhoInterno(ok), ok).toBe(true);
+    }
+  });
+
+  it('rejeita o que o navegador leria como outro site', () => {
+    for (const ruim of [
+      '//evil.com',
+      '/\\evil.com',
+      '/\t/evil.com',
+      '/\n/evil.com',
+      '/\r/evil.com',
+      '/\u0000/x',
+      '/\u007f/x',
+      '/%0d%0aSet-Cookie',
+      '/%00',
+      'https://evil.com',
+      'sobre',
+      '',
+      undefined,
+      null,
+      42,
+    ]) {
+      expect(ehCaminhoInterno(ruim), String(ruim)).toBe(false);
+    }
   });
 });
 
