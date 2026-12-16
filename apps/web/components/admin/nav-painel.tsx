@@ -21,6 +21,9 @@ export function NavPainel() {
           <Link
             key={aba.href}
             href={aba.href}
+            // Cada aba é uma página dinâmica que chama a API (`/me`, `/admin/...`): o prefetch do Next rodaria o
+            // layout do painel por link visível a cada página aberta e gastaria o limite de chamadas da pessoa.
+            prefetch={false}
             aria-current={ativa ? 'page' : undefined}
             className={navItemClassName({ variant: 'pill', active: ativa })}
           >
