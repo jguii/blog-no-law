@@ -81,6 +81,12 @@ export class SessaoService {
         const primeiroLogin = criados.length > 0;
         await tx.$queryRaw`SELECT id FROM profiles WHERE auth_user_id = ${sub}::uuid FOR UPDATE`;
         const perfil = await tx.profile.findUniqueOrThrow({ where: { authUserId: sub } });
+        // O `discord_id` do perfil é imutável. Se o Supabase passou a devolver outra identidade
+        // Discord para este usuário, o cargo e o bootstrap seriam calculados com a conta errada.
+        if (perfil.discordId !== discordId) {
+          this.logger.warn('Identidade do Discord diferente da do perfil (conta_divergente)');
+          throw new ConflictException({ codigo: 'conta_divergente' });
+        }
 
         const role = await this.bootstrap(tx, perfil, discordId);
         const { perfil: atualizado, conferencia } = await persistirConferencia(
