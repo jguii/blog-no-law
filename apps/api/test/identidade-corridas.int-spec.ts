@@ -166,4 +166,55 @@ describe('identidade: invariantes sob concorrência', () => {
       expect(linha.rows[0].publish_blocked).toBe(false);
     });
   });
+  describe('WR-08: login com bootstrap e mudança de papel travam na mesma ordem', () => {
+    const esperar = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+    // Quantas conexões do banco de teste estão paradas esperando uma trava.
+    async function esperandoTrava(minimo: number): Promise<void> {
+      for (let i = 0; i < 100; i += 1) {
+        const r = await dono.query(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+        );
+        if ((r.rows[0].n as number) >= minimo) return;
+        await esperar(50);
+      }
+      throw new Error(`menos de ${minimo} conexões esperando trava`);
+    }
+
+    it('não dá deadlock quando o admin muda o papel de quem está entrando com ID de bootstrap', async () => {
+      const admin = await entrarComo(BOOT_A, { username: 'chefe' });
+      const alvo = await entrarComo(BOOT_B, { username: 'vice' });
+      expect(await papelNoBanco(alvo.id)).toBe('none');
+
+      // Um cliente externo segura o lock dos admins para os dois chegarem ao banco "ao mesmo tempo".
+      const segurador = new pg.Client({ connectionString: inject('adminDbUrl') });
+      await segurador.connect();
+      await segurador.query('BEGIN');
+      await segurador.query("SELECT pg_advisory_xact_lock(hashtext('identidade:admins'))");
+      try {
+        const mudanca = app.get(PapeisService).mudarPapel(admin.id, alvo.id, 'moderator');
+        const resultadoMudanca = mudanca.then(
+          (valor) => ({ ok: true as const, valor }),
+          (erro: unknown) => ({ ok: false as const, erro }),
+        );
+        await esperandoTrava(1);
+        const login = request(app.getHttpServer())
+          .post('/me/sessao')
+          .set('Authorization', `Bearer ${alvo.token}`)
+          .then((res) => res);
+        await esperandoTrava(2);
+        await segurador.query('COMMIT');
+
+        const [resMudanca, resLogin] = await Promise.all([resultadoMudanca, login]);
+
+        expect(resMudanca.ok).toBe(true);
+        expect(resLogin.status).toBe(200);
+        expect(await papelNoBanco(alvo.id)).toBe('moderator');
+      } finally {
+        await segurador.query('ROLLBACK').catch(() => undefined);
+        await segurador.end();
+      }
+    });
+  });
 });
