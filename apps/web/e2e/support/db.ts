@@ -136,6 +136,37 @@ export async function historicoDe(discordId: string) {
   return rows;
 }
 
+// Apaga todo o histórico de papéis (só para o cenário "histórico vazio"): o histórico é só de inserção por
+// trigger, então, como em `resetIdentidade`, os triggers são desligados dentro da transação.
+export async function limparHistorico(): Promise<void> {
+  const cliente = await pool().connect();
+  try {
+    await cliente.query('BEGIN');
+    await cliente.query('ALTER TABLE role_changes DISABLE TRIGGER USER');
+    await cliente.query('DELETE FROM role_changes');
+    await cliente.query('ALTER TABLE role_changes ENABLE TRIGGER USER');
+    await cliente.query('COMMIT');
+  } catch (erro) {
+    await cliente.query('ROLLBACK');
+    throw erro;
+  } finally {
+    cliente.release();
+  }
+}
+
+// Insere `n` linhas de histórico (`membership`, autor `discord_sync`) para o perfil, todas mais antigas que o
+// momento atual e uma por minuto: para lotar a aba Histórico e testar o "Ver mais antigas" (03-15). Como dono do
+// banco: o histórico é só de inserção, e inserir é o que ele permite.
+export async function criarHistorico(discordId: string, n: number): Promise<void> {
+  await pool().query(
+    `INSERT INTO role_changes (occurred_at, actor_kind, target_profile_id, kind, from_value, to_value)
+     SELECT now() - make_interval(mins => g), 'discord_sync', p.id, 'membership', 'none', 'member'
+       FROM profiles p CROSS JOIN generate_series(1, $2::int) g
+      WHERE p.discord_id = $1`,
+    [discordId, n],
+  );
+}
+
 export type CargoNoBanco = {
   id: string;
   nome: string;

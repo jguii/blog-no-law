@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ERRO_GENERICO,
   confirmacaoDe,
   estadoDaPublicacao,
   formatarData,
@@ -9,6 +10,7 @@ import {
   linhaDoCargo,
   mensagemErro,
   mensagemResultado,
+  mensagemSincronizacao,
   nomeDoPapel,
   origemPermitida,
   rotuloCargoDoCla,
@@ -351,5 +353,68 @@ describe('hrefPessoas: o endereço de uma página da lista mantendo os filtros',
     expect(hrefPessoas({ q: '', papel: 'admin', pagina: 3 })).toBe(
       '/admin/papeis?papel=admin&pagina=3',
     );
+  });
+});
+
+describe('mensagemSincronizacao: as respostas do Ressincronizar (D-02, D-04)', () => {
+  const ok = { status: 'ok', total: 2, conferidos: 2, falhas: 0, cargos: 2 } as const;
+
+  it('ok: quantos perfis e cargos foram conferidos', () => {
+    expect(mensagemSincronizacao({ ok: true, resultado: ok })).toEqual({
+      texto: 'Pronto: 2 perfis e 2 cargos conferidos com o Discord.',
+      alerta: false,
+    });
+  });
+
+  it('ok no singular não diz "1 perfis" nem "1 cargos"', () => {
+    const resultado = { ...ok, total: 1, conferidos: 1, cargos: 1 };
+    expect(mensagemSincronizacao({ ok: true, resultado }).texto).toBe(
+      'Pronto: 1 perfil e 1 cargo conferidos com o Discord.',
+    );
+  });
+
+  it('ok sem cargo nenhum lido continua dizendo a verdade', () => {
+    const resultado = { ...ok, cargos: 0 };
+    expect(mensagemSincronizacao({ ok: true, resultado }).texto).toBe(
+      'Pronto: 2 perfis e 0 cargos conferidos com o Discord.',
+    );
+  });
+
+  it('parcial: quantos foram conferidos, quantos não responderam e que ficaram como estavam', () => {
+    const resultado = { status: 'parcial', total: 5, conferidos: 3, falhas: 2, cargos: 4 } as const;
+    expect(mensagemSincronizacao({ ok: true, resultado })).toEqual({
+      texto:
+        'Conferidos 3 de 5 perfis. O Discord não respondeu para 2; essas pessoas ficaram como estavam.',
+      alerta: false,
+    });
+  });
+
+  it('falhou: ninguém ganhou nem perdeu permissão, como alerta', () => {
+    const resultado = { status: 'falhou', total: 5, conferidos: 0, falhas: 5, cargos: 0 } as const;
+    expect(mensagemSincronizacao({ ok: true, resultado })).toEqual({
+      texto:
+        'O Discord não respondeu. Ninguém ganhou nem perdeu permissão. Tente de novo em alguns minutos.',
+      alerta: true,
+    });
+  });
+
+  it('409 sincronizacao_recente pede para esperar um minuto, sem ser alerta', () => {
+    expect(
+      mensagemSincronizacao({ ok: false, status: 409, codigo: 'sincronizacao_recente' }),
+    ).toEqual({
+      texto: 'Uma ressincronização acabou de rodar. Espere um minuto para pedir outra.',
+      alerta: false,
+    });
+  });
+
+  it('prazo esgotado, rede, 429 e 5xx viram a falha genérica da confirmação, como alerta', () => {
+    for (const entrada of [
+      { ok: false },
+      { ok: false, status: 429 },
+      { ok: false, status: 500 },
+      { ok: false, status: 409, codigo: 'ultimo_admin' },
+    ] as const) {
+      expect(mensagemSincronizacao(entrada)).toEqual({ texto: ERRO_GENERICO, alerta: true });
+    }
   });
 });
