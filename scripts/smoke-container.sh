@@ -165,7 +165,7 @@ env_files=$(docker exec "$CONTAINER" find /app -name '.env*' 2> /dev/null || tru
 
 # Só os NOMES das variáveis da imagem são inspecionados; os valores nunca saem do docker.
 image_env_names=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE" | sed 's/=.*//')
-if printf '%s\n' "$image_env_names" | grep -qiE '^(DATABASE_URL|SENTRY_DSN|.*HOOK.*)$'; then
+if printf '%s\n' "$image_env_names" | grep -qiE '^(DATABASE_URL|SENTRY_DSN|DISCORD_BOT_TOKEN|.*HOOK.*)$'; then
   fail secret_in_image_env
 fi
 
