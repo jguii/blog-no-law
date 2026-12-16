@@ -7,6 +7,8 @@ const combinations = [
   { variant: 'primary', size: 'sm' },
   { variant: 'secondary', size: 'default' },
   { variant: 'secondary', size: 'sm' },
+  { variant: 'destructive', size: 'default' },
+  { variant: 'destructive', size: 'sm' },
 ] as const;
 
 describe('buttonVariants', () => {
@@ -26,6 +28,16 @@ describe('buttonVariants', () => {
     const classes = buttonVariants({ variant: 'secondary' });
     expect(classes).toContain('border-2');
     expect(classes).toContain('border-foreground');
+    expect(classes).not.toContain('bg-brand-button');
+  });
+
+  it('o destrutivo é contorno de 2px na cor de alerta, sem o gradiente', () => {
+    const classes = buttonVariants({ variant: 'destructive' });
+    expect(classes).toContain('border-2');
+    expect(classes).toContain('border-destructive');
+    expect(classes).toContain('text-destructive');
+    expect(classes).toContain('bg-transparent');
+    expect(classes).toContain('hover:bg-accent');
     expect(classes).not.toContain('bg-brand-button');
   });
 
