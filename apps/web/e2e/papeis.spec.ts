@@ -571,6 +571,8 @@ test('@e2e Em 1024px a tabela cabe sem rolagem lateral e abaixo disso a lista vi
 test('@e2e Lista de pessoas em 1024px e 390px sem violação do axe nos dois temas', async ({
   page,
 }) => {
+  // 12 passadas do axe (2 temas, 2 larguras, 3 telas), cerca de 1,5 s cada: o corpo do teste passa de 30 s.
+  test.setTimeout(90_000);
   await entrarComo(page, admin());
   await criarPessoas(1, { prefixo: PREFIXO_LONGO, nome: NOME_LONGO, ultimaFalhou: true });
   await criarPessoas(50, { prefixo: 'zeta', conferida: false });
