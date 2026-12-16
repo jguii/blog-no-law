@@ -41,6 +41,20 @@ describe('buttonVariants', () => {
     expect(classes).not.toContain('bg-brand-button');
   });
 
+  it('o destrutivo difere do secundário só na cor: mesmo tamanho, foco e estado desabilitado', () => {
+    const secundario = buttonVariants({ variant: 'secondary', size: 'sm' }).split(' ');
+    const destrutivo = buttonVariants({ variant: 'destructive', size: 'sm' }).split(' ');
+    const soDoDestrutivo = destrutivo.filter((c) => !secundario.includes(c));
+    expect(soDoDestrutivo.sort()).toEqual(['border-destructive', 'text-destructive']);
+    expect(destrutivo).toContain('h-11');
+    expect(destrutivo).toContain('focus-visible:outline-ring');
+    expect(destrutivo).toContain('disabled:opacity-50');
+  });
+
+  it('o destrutivo não sobe no hover como o primário', () => {
+    expect(buttonVariants({ variant: 'destructive' })).not.toContain('hover:-translate-y-0.5');
+  });
+
   it('o primário sobe no hover, sem movimento para quem pede menos animação', () => {
     const classes = buttonVariants({ variant: 'primary' });
     expect(classes).toContain('hover:shadow-botao');

@@ -72,6 +72,46 @@ export async function definirPapel(
   await pool().query('UPDATE profiles SET role = $2 WHERE discord_id = $1', [discordId, papel]);
 }
 
+export type PessoaCriada = { discordId: string; handle: string; nome: string };
+
+// Cada chamada pega uma faixa nova de IDs do Discord (17 a 20 dígitos, únicos): vale para várias chamadas no mesmo teste.
+let proximaFaixa = 700_000_000_000_000_000n;
+
+export type OpcoesPessoas = {
+  // Minúsculas, dígitos, `_` e `.` (o `handle` vira `<prefixo>001`, até 32 caracteres no total).
+  prefixo?: string;
+  // Nome exibido de todas as pessoas criadas; sem ele, "<Prefixo> 01", "<Prefixo> 02"…
+  nome?: string;
+  membro?: boolean;
+  bloqueada?: boolean;
+  // Já conferida pelo bot (padrão) ou "Ainda não conferido".
+  conferida?: boolean;
+  // A última tentativa de conferência falhou (depois da última que deu certo).
+  ultimaFalhou?: boolean;
+};
+
+// Insere `n` perfis direto no banco (papel `none`), sem login: para lotar a lista de pessoas do painel (03-24).
+export async function criarPessoas(n: number, opcoes: OpcoesPessoas = {}): Promise<PessoaCriada[]> {
+  const { prefixo = 'pessoa', nome, membro = false, bloqueada = false } = opcoes;
+  const { conferida = true, ultimaFalhou = false } = opcoes;
+  if (!/^[a-z0-9_.]{1,29}$/.test(prefixo)) throw new Error(`prefixo inválido: ${prefixo}`);
+  if (n < 1 || n > 999) throw new Error('n deve ficar entre 1 e 999');
+  const base = proximaFaixa;
+  proximaFaixa += 1000n;
+  const { rows } = await pool().query<{ discord_id: string; handle: string; display_name: string }>(
+    `INSERT INTO profiles (auth_user_id, discord_id, handle, display_name, clan_member, publish_blocked,
+                           last_checked_at, last_check_failed_at)
+     SELECT gen_random_uuid(), ($1::bigint + g)::text, $2::text || lpad(g::text, 3, '0'),
+            COALESCE($3::text, initcap($2::text) || ' ' || lpad(g::text, 2, '0')), $4::boolean, $5::boolean,
+            CASE WHEN $6::boolean THEN now() - interval '2 hours' END,
+            CASE WHEN $7::boolean THEN now() - interval '1 hour' END
+       FROM generate_series(1, $8::int) g
+     RETURNING discord_id, handle, display_name`,
+    [base.toString(), prefixo, nome ?? null, membro, bloqueada, conferida, ultimaFalhou, n],
+  );
+  return rows.map((r) => ({ discordId: r.discord_id, handle: r.handle, nome: r.display_name }));
+}
+
 export async function perfilPorDiscordId(discordId: string): Promise<PerfilLinha | null> {
   const { rows } = await pool().query<PerfilLinha>('SELECT * FROM profiles WHERE discord_id = $1', [
     discordId,

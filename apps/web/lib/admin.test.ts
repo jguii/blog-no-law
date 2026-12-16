@@ -4,6 +4,8 @@ import {
   estadoDaPublicacao,
   formatarData,
   formatarDataHora,
+  hrefPessoas,
+  lerFiltros,
   linhaDoCargo,
   mensagemErro,
   mensagemResultado,
@@ -284,5 +286,70 @@ describe('origemPermitida (T-03-48)', () => {
     expect(origemPermitida('https://evil.example', site)).toBe(false);
     expect(origemPermitida('http://blog.example', site)).toBe(false);
     expect(origemPermitida(null, site)).toBe(false);
+  });
+});
+
+describe('lerFiltros: q, papel e página da URL, sempre válidos antes de chamar a API (T-03-72)', () => {
+  it('sem parâmetros: busca vazia, todos os papéis, página 1', () => {
+    expect(lerFiltros({})).toEqual({ q: '', papel: 'todos', pagina: 1 });
+  });
+
+  it('lê q, papel e página e apara os espaços da busca', () => {
+    expect(lerFiltros({ q: '  zeca ', papel: 'moderator', pagina: '3' })).toEqual({
+      q: 'zeca',
+      papel: 'moderator',
+      pagina: 3,
+    });
+  });
+
+  it('papel fora do enum volta para todos', () => {
+    expect(lerFiltros({ papel: 'root' }).papel).toBe('todos');
+    expect(lerFiltros({ papel: '' }).papel).toBe('todos');
+  });
+
+  it.each(['0', '-2', 'abc', '1.5', ''])('página inválida (%s) volta para 1', (pagina) => {
+    expect(lerFiltros({ pagina }).pagina).toBe(1);
+  });
+
+  it('página absurda é limitada, para a API nunca receber um deslocamento gigante', () => {
+    expect(lerFiltros({ pagina: '99999999999' }).pagina).toBeLessThanOrEqual(100_000);
+  });
+
+  it('busca com mais de 64 caracteres é cortada em 64', () => {
+    expect(lerFiltros({ q: 'a'.repeat(200) }).q).toHaveLength(64);
+  });
+
+  it('parâmetro repetido vale o primeiro', () => {
+    expect(
+      lerFiltros({ q: ['ana', 'bia'], papel: ['admin', 'comum'], pagina: ['2', '5'] }),
+    ).toEqual({ q: 'ana', papel: 'admin', pagina: 2 });
+  });
+});
+
+describe('hrefPessoas: o endereço de uma página da lista mantendo os filtros', () => {
+  it('sem filtro nem página extra, é só a rota do painel', () => {
+    expect(hrefPessoas({ q: '', papel: 'todos', pagina: 1 })).toBe('/admin/papeis');
+  });
+
+  it('página 2 mantém q e papel', () => {
+    expect(hrefPessoas({ q: 'zeta', papel: 'comum', pagina: 1 }, 2)).toBe(
+      '/admin/papeis?q=zeta&papel=comum&pagina=2',
+    );
+  });
+
+  it('a página 1 não aparece na URL', () => {
+    expect(hrefPessoas({ q: 'zeta', papel: 'todos', pagina: 4 }, 1)).toBe('/admin/papeis?q=zeta');
+  });
+
+  it('escapa o que a pessoa digitou (espaço, & e @)', () => {
+    expect(hrefPessoas({ q: 'a b&c@', papel: 'todos', pagina: 1 }, 2)).toBe(
+      '/admin/papeis?q=a+b%26c%40&pagina=2',
+    );
+  });
+
+  it('sem a página pedida, usa a dos filtros', () => {
+    expect(hrefPessoas({ q: '', papel: 'admin', pagina: 3 })).toBe(
+      '/admin/papeis?papel=admin&pagina=3',
+    );
   });
 });

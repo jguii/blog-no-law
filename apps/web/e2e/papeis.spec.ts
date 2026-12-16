@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { comTema, expectNoAxeViolations, TEMAS } from './helpers';
-import { definirPapel, fecharBanco, historicoDe, resetIdentidade } from './support/db';
+import {
+  criarPessoas,
+  definirPapel,
+  fecharBanco,
+  historicoDe,
+  resetIdentidade,
+} from './support/db';
 import {
   BOOTSTRAP_ID,
   CARGO_MEMBRO_ID,
@@ -338,5 +344,265 @@ for (const tema of TEMAS) {
     await dialogo.getByRole('button', { name: 'Mudar papel' }).click();
     await expect(page.getByTestId('confirmar-mudanca')).toBeVisible();
     await expectNoAxeViolations(page);
+  });
+}
+
+// ── Lista de pessoas com muita gente (03-24, D-12): busca, filtro e paginação pela URL ──────────────────
+
+const NOME_LONGO = 'Wilhelmina'.repeat(10); // 100 caracteres, sem espaço: o pior caso da coluna Pessoa
+const PREFIXO_LONGO = 'maximiliano_wilhelmina_ana_xy'; // 29 caracteres + 3 dígitos = @ de 32
+
+function painelPessoas(page: Page) {
+  return page.getByTestId('painel-pessoas');
+}
+
+function contagem(page: Page) {
+  return page.getByTestId('contagem-pessoas');
+}
+
+function paginacao(page: Page) {
+  return page.getByRole('navigation', { name: 'Paginação' });
+}
+
+async function filtrar(page: Page, { q, papel }: { q?: string; papel?: string }) {
+  if (q !== undefined) await page.getByLabel('Buscar por nome ou @', { exact: true }).fill(q);
+  if (papel !== undefined) await page.getByLabel('Papel', { exact: true }).selectOption(papel);
+  await page.getByRole('button', { name: 'Filtrar pessoas' }).click();
+}
+
+// O que passa da área do conteúdo do card fica cortado (o Card tem overflow-hidden), então a rolagem da
+// página sozinha não prova nada: mede o lado direito do layout e de cada elemento dentro dele.
+async function medirLargura(page: Page, testid: string) {
+  return page.evaluate((id) => {
+    const raiz = document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+    const limite = raiz.parentElement!.getBoundingClientRect().right + 0.5;
+    let maior = raiz.getBoundingClientRect().right;
+    for (const el of raiz.querySelectorAll('*')) {
+      maior = Math.max(maior, el.getBoundingClientRect().right);
+    }
+    return {
+      maior,
+      limite,
+      rolagemDaPagina: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  }, testid);
+}
+
+test('@e2e Com 51 pessoas a lista tem 50 por página e a página 2 mantém a busca e o papel', async ({
+  page,
+}) => {
+  await entrarComo(page, admin());
+  await criarPessoas(51, { prefixo: 'zeta' });
+
+  await page.goto('/admin/papeis');
+  await expect(contagem(page)).toHaveText('52 pessoas');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(50);
+  await expect(paginacao(page).getByText('Página 1 de 2')).toBeVisible();
+  await expect(paginacao(page).getByRole('link', { name: 'Anterior' })).toHaveCount(0);
+
+  await paginacao(page).getByRole('link', { name: 'Próxima' }).click();
+  await page.waitForURL((url) => url.searchParams.get('pagina') === '2');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(1);
+  await expect(paginacao(page).getByText('Página 2 de 2')).toBeVisible();
+  await expect(paginacao(page).getByRole('link', { name: 'Próxima' })).toHaveCount(0);
+  await expect(contagem(page)).toHaveText('52 pessoas');
+
+  // Com busca e papel: a contagem vira "{n} de {total}" e os dois filtros sobrevivem à troca de página.
+  await filtrar(page, { q: 'zeta', papel: 'comum' });
+  await page.waitForURL((url) => url.searchParams.get('q') === 'zeta');
+  expect(new URL(page.url()).searchParams.get('pagina')).toBeNull();
+  await expect(contagem(page)).toHaveText('51 de 52 pessoas');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(50);
+
+  await paginacao(page).getByRole('link', { name: 'Próxima' }).click();
+  await page.waitForURL((url) => url.searchParams.get('pagina') === '2');
+  const url = new URL(page.url());
+  expect(url.searchParams.get('q')).toBe('zeta');
+  expect(url.searchParams.get('papel')).toBe('comum');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(1);
+  await expect(page.getByLabel('Buscar por nome ou @', { exact: true })).toHaveValue('zeta');
+  await expect(page.getByLabel('Papel', { exact: true })).toHaveValue('comum');
+
+  await paginacao(page).getByRole('link', { name: 'Anterior' }).click();
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(50);
+  expect(new URL(page.url()).searchParams.get('q')).toBe('zeta');
+});
+
+test('@e2e Com 50 pessoas ou menos a paginação não aparece e a contagem diz "1 pessoa"', async ({
+  page,
+}) => {
+  await entrarComo(page, admin());
+  await page.goto('/admin/papeis');
+  await expect(contagem(page)).toHaveText('1 pessoa');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(1);
+  await expect(paginacao(page)).toHaveCount(0);
+
+  await criarPessoas(49, { prefixo: 'zeta' });
+  await page.goto('/admin/papeis');
+  await expect(contagem(page)).toHaveText('50 pessoas');
+  await expect(paginacao(page)).toHaveCount(0);
+});
+
+test('@e2e Filtro por papel acha quem tem a publicação bloqueada', async ({ page }) => {
+  await entrarComo(page, admin());
+  await criarPessoas(2, { prefixo: 'bloq', bloqueada: true, membro: true });
+  await criarPessoas(3, { prefixo: 'livre', membro: true });
+
+  await page.goto('/admin/papeis');
+  await expect(contagem(page)).toHaveText('6 pessoas');
+  await filtrar(page, { papel: 'bloqueada' });
+  await expect(contagem(page)).toHaveText('2 de 6 pessoas');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(2);
+  await expect(painelPessoas(page).getByText('Bloqueada', { exact: true })).toHaveCount(2);
+
+  await filtrar(page, { papel: 'admin' });
+  await expect(contagem(page)).toHaveText('1 de 6 pessoas');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toContainText(NOME_ADMIN);
+});
+
+test('@e2e Busca sem resultado mostra "Ninguém encontrado" e "limpe a busca" volta à lista', async ({
+  page,
+}) => {
+  await entrarComo(page, admin());
+  await criarPessoas(3, { prefixo: 'zeta' });
+
+  await page.goto('/admin/papeis');
+  await filtrar(page, { q: 'ninguem-com-esse-nome' });
+  await expect(page.getByRole('heading', { level: 3, name: 'Ninguém encontrado' })).toBeVisible();
+  await expect(
+    page.getByText('Ninguém com esse nome ou @ entrou no blog ainda. Confira a grafia ou'),
+  ).toBeVisible();
+  await expect(contagem(page)).toHaveText('0 de 4 pessoas');
+  await expect(page.getByTestId('painel-pessoas')).toHaveCount(0);
+  await expect(page.getByTestId('cartoes-pessoas')).toHaveCount(0);
+  await expect(paginacao(page)).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'limpe a busca' }).click();
+  await page.waitForURL((url) => url.pathname === '/admin/papeis' && url.search === '');
+  await expect(painelPessoas(page).getByTestId('linha-pessoa')).toHaveCount(4);
+  await expect(contagem(page)).toHaveText('4 pessoas');
+  // O campo não pode ficar com o texto antigo depois de limpar pela URL.
+  await expect(page.getByLabel('Buscar por nome ou @', { exact: true })).toHaveValue('');
+});
+
+test('@e2e A busca acha por @ e ignora curingas do SQL', async ({ page }) => {
+  await entrarComo(page, admin());
+  await criarPessoas(2, { prefixo: 'zeta' });
+
+  await page.goto('/admin/papeis');
+  await filtrar(page, { q: 'zeta001' });
+  await expect(contagem(page)).toHaveText('1 de 3 pessoas');
+  await filtrar(page, { q: '%' });
+  await expect(page.getByRole('heading', { level: 3, name: 'Ninguém encontrado' })).toBeVisible();
+});
+
+test('@e2e Sem JavaScript a busca e o filtro funcionam pela URL', async ({
+  page,
+  browser,
+}, testInfo) => {
+  await entrarComo(page, admin());
+  await criarPessoas(3, { prefixo: 'zeta' });
+  await criarPessoas(2, { prefixo: 'bloq', bloqueada: true });
+
+  const semJs = await browser.newContext({
+    storageState: await page.context().storageState(),
+    javaScriptEnabled: false,
+    baseURL: testInfo.project.use.baseURL,
+  });
+  try {
+    const aba = await semJs.newPage();
+    await aba.goto('/admin/papeis');
+    await filtrar(aba, { q: 'zeta', papel: 'comum' });
+    await aba.waitForURL((url) => url.searchParams.get('q') === 'zeta');
+    expect(new URL(aba.url()).searchParams.get('papel')).toBe('comum');
+    await expect(contagem(aba)).toHaveText('3 de 6 pessoas');
+    await expect(painelPessoas(aba).getByTestId('linha-pessoa')).toHaveCount(3);
+  } finally {
+    await semJs.close();
+  }
+});
+
+test('@e2e Em 1024px a tabela cabe sem rolagem lateral e abaixo disso a lista vira cards', async ({
+  page,
+}) => {
+  await entrarComo(page, admin());
+  await criarPessoas(1, {
+    prefixo: PREFIXO_LONGO,
+    nome: NOME_LONGO,
+    ultimaFalhou: true,
+    membro: true,
+  });
+  await criarPessoas(2, { prefixo: 'zeta', conferida: false });
+
+  // 1024px: tabela com as 6 colunas, inclusive com o nome de 100 caracteres e a última tentativa que falhou.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto('/admin/papeis');
+  await expect(painelPessoas(page)).toBeVisible();
+  await expect(page.getByTestId('cartoes-pessoas')).toBeHidden();
+  await expect(painelPessoas(page).getByText(NOME_LONGO)).toBeVisible();
+  await expect(painelPessoas(page).getByText('A última tentativa falhou')).toBeVisible();
+  await expect(painelPessoas(page).getByRole('columnheader')).toHaveCount(6);
+  const tabela = await medirLargura(page, 'painel-pessoas');
+  expect(tabela.maior).toBeLessThanOrEqual(tabela.limite);
+  expect(tabela.rolagemDaPagina).toBeLessThanOrEqual(0);
+
+  // 1023px: já são cards.
+  await page.setViewportSize({ width: 1023, height: 800 });
+  await expect(page.getByTestId('cartoes-pessoas')).toBeVisible();
+  await expect(painelPessoas(page)).toBeHidden();
+
+  // 390px: cards com <dl> dos 4 campos e o "Gerenciar" ocupando o card inteiro.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId('cartoes-pessoas')).toBeVisible();
+  const cartoes = page.getByTestId('cartao-pessoa');
+  await expect(cartoes).toHaveCount(4);
+  const cartao = cartoes.filter({ hasText: NOME_LONGO });
+  await expect(cartao.locator('dl dt')).toHaveText([
+    'Papel',
+    'Cargo do clã',
+    'Publicação',
+    'Última conferência',
+  ]);
+  await expect(cartao.getByText('A última tentativa falhou')).toBeVisible();
+  const caixaCartao = (await cartao.boundingBox())!;
+  const caixaBotao = (await cartao.getByRole('button', { name: /^Gerenciar/ }).boundingBox())!;
+  expect(caixaBotao.width).toBeGreaterThanOrEqual(caixaCartao.width - 40);
+  expect(caixaBotao.width).toBeLessThanOrEqual(caixaCartao.width);
+  const cards = await medirLargura(page, 'cartoes-pessoas');
+  expect(cards.maior).toBeLessThanOrEqual(cards.limite);
+  expect(cards.rolagemDaPagina).toBeLessThanOrEqual(0);
+
+  // O diálogo abre pelo botão do card e a ação funciona igual.
+  await cartao.getByRole('button', { name: /^Gerenciar/ }).click();
+  await expect(page.getByTestId('dialogo-gerenciar')).toBeVisible();
+});
+
+for (const tema of TEMAS) {
+  test(`@e2e Lista de pessoas em 1024px e 390px sem violação do axe no tema ${tema}`, async ({
+    page,
+  }) => {
+    await comTema(page, tema);
+    await entrarComo(page, admin());
+    await criarPessoas(1, { prefixo: PREFIXO_LONGO, nome: NOME_LONGO, ultimaFalhou: true });
+    await criarPessoas(50, { prefixo: 'zeta', conferida: false });
+
+    for (const largura of [1024, 390]) {
+      await page.setViewportSize({ width: largura, height: 844 });
+      // Lista cheia (filtros, contagem, paginação) com o diálogo fechado e aberto.
+      await page.goto('/admin/papeis');
+      await expect(contagem(page)).toHaveText('52 pessoas');
+      await expectNoAxeViolations(page);
+      await abrirGerenciar(page, NOME_ADMIN);
+      await expectNoAxeViolations(page);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('dialogo-gerenciar')).toHaveCount(0);
+
+      // Busca sem resultado.
+      await page.goto('/admin/papeis?q=ninguem-com-esse-nome');
+      await expect(
+        page.getByRole('heading', { level: 3, name: 'Ninguém encontrado' }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+    }
   });
 }

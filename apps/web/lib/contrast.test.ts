@@ -197,6 +197,37 @@ describe('pares novos de contraste da Fase 3 (UI-SPEC)', () => {
   });
 });
 
+// Variante `destructive` do Button (UI-SPEC "Variante destructive"): texto e contorno em --destructive sobre o card.
+describe('pares do botão destructive (UI-SPEC)', () => {
+  const t = (escopo: 'light' | 'dark', nome: string) => blocks[escopo][nome]!;
+
+  it('escuro: #ff6b75 sobre o card #420b0d dá 5,92 (AA)', () => {
+    expect(t('dark', 'destructive').toLowerCase()).toBe('#ff6b75');
+    expect(t('dark', 'card').toLowerCase()).toBe('#420b0d');
+    expect(round2(contrastRatio(t('dark', 'destructive'), t('dark', 'card')))).toBe(5.92);
+  });
+
+  it('claro: #8a0210 sobre o card #f6eddc dá 8,62 (AAA)', () => {
+    expect(t('light', 'destructive').toLowerCase()).toBe('#8a0210');
+    expect(t('light', 'card').toLowerCase()).toBe('#f6eddc');
+    expect(round2(contrastRatio(t('light', 'destructive'), t('light', 'card')))).toBe(8.62);
+  });
+
+  it.each(['dark', 'light'] as const)(
+    '%s: o contorno e o texto passam de 4,5:1 sobre o card',
+    (e) => {
+      expect(contrastRatio(t(e, 'destructive'), t(e, 'card'))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(['dark', 'light'] as const)(
+    '%s: o destructive também passa sobre o hover (--accent)',
+    (e) => {
+      expect(contrastRatio(t(e, 'destructive'), t(e, 'accent'))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
 describe('ajustarHex (D-16): o preto da tabela da UI-SPEC', () => {
   // `#000000` não chega como número: a cor 0 do Discord é "sem cor" (ponto neutro). O algoritmo vale igual.
   it('preto no escuro vira #666666 e no claro se mantém', () => {
