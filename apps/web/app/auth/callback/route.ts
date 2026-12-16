@@ -30,7 +30,15 @@ export async function GET(request: Request) {
     access_token: data.session.access_token,
     refresh_token: data.session.refresh_token,
   });
-  if (erroSessao) return para('/entrar?erro=falha');
+  if (erroSessao) {
+    // O cookie da troca ainda carrega o `provider_token`: não deixa a pessoa meio logada, sem perfil.
+    try {
+      await sb.auth.signOut({ scope: 'local' });
+    } catch {
+      // a falha do signOut não prende a pessoa na tela de erro
+    }
+    return para('/entrar?erro=falha');
+  }
 
   const conferencia = await conferirSessaoNaApi(data.session.access_token, 8000);
   const desfecho = desfechoDoLogin(conferencia);
