@@ -105,3 +105,120 @@ Tags: `@integration`
 - **Dado** um admin com token ainda válido
 - **Quando** outro admin o rebaixa
 - **Então** a requisição seguinte dele ao painel recebe 403, porque o papel é relido do banco (SEC-01)
+
+---
+
+# Tela do painel de papéis (`/admin/papeis`)
+
+Cenários de tela, todos `@e2e` em `apps/web/e2e/papeis.spec.ts` (plano 03-14), salvo onde a linha diz que o
+teste é do 03-24. GoTrue real e Discord falso (03-03). A tela é só uma casca: quem autoriza é a API.
+
+## Cenário: Admin vê todos que já entraram
+
+Tags: `@e2e`
+
+- **Dado** um admin e um membro do clã que já entraram
+- **Quando** o admin abre `/admin/papeis`
+- **Então** vê o título "Papéis", a navegação "Seções do painel" com "Pessoas" ativa e uma linha por pessoa (D-12)
+- **E** cada linha mostra papel, cargo do clã, publicação e a última conferência (D-12)
+
+## Cenário: Admin torna um membro moderador com confirmação
+
+Tags: `@e2e`
+
+- **Dado** o admin com o painel aberto e um membro na lista
+- **Quando** ele abre "Gerenciar {nome}", escolhe "Moderador" e clica em "Mudar papel"
+- **Então** o diálogo pede a confirmação "Tornar {nome} moderador?" com o foco em "Voltar"
+- **E** ao confirmar o diálogo fecha, a linha mostra o selo "Moderador" e a mensagem "{nome} agora é moderador." aparece
+- **E** o histórico ganha a linha de papel, de `none` para `moderator` (AUTH-05)
+
+## Cenário: Membro nunca é opção no diálogo
+
+Tags: `@e2e`
+
+- **Dado** o diálogo "Gerenciar {nome}" aberto
+- **Então** o fieldset "Papel no blog" tem só "Sem papel extra", "Moderador" e "Admin"
+- **E** "Membro" não existe como opção, porque vem sempre do cargo do Discord (D-07)
+
+## Cenário: Quem não é admin recebe a página não encontrada
+
+Tags: `@e2e`
+
+- **Dado** um visitante, um membro e um moderador
+- **Quando** cada um abre `/admin/papeis`
+- **Então** todos recebem 404 com "Página não encontrada", a mesma de um endereço que não existe
+- **E** o HTML não traz o título "Papéis" nem a navegação do painel (D-13, D-14)
+
+## Cenário: Busca e filtro na URL
+
+Tags: `@e2e` (teste do 03-24)
+
+- **Dado** várias pessoas na lista
+- **Quando** o admin busca por nome ou `@` e escolhe um papel
+- **Então** a busca e o filtro ficam na URL e a lista mostra só quem combina (D-12)
+
+## Cenário: Bloquear a publicação de um membro
+
+Tags: `@e2e`
+
+- **Dado** um membro do clã com a publicação liberada
+- **Quando** o admin abre "Gerenciar", clica em "Bloquear publicação" e confirma com "Sim, bloquear"
+- **Então** a linha mostra "Bloqueada" e a mensagem "A publicação de {nome} foi bloqueada."
+- **E** desbloquear devolve "Liberada" (D-08)
+
+## Cenário: Bloqueio indisponível para moderador
+
+Tags: `@e2e`
+
+- **Dado** um moderador na lista
+- **Quando** o admin abre "Gerenciar" dele
+- **Então** o botão de bloqueio fica desabilitado, com "Para bloquear a publicação, primeiro tire o papel de moderador." (D-08)
+
+## Cenário: Único admin não consegue se rebaixar
+
+Tags: `@e2e`
+
+- **Dado** um único admin
+- **Quando** ele abre o próprio "Gerenciar"
+- **Então** "Sem papel extra" e "Moderador" ficam desabilitados e a nota explica que ele é o único admin (D-10)
+
+## Cenário: Admin rebaixa a si mesmo e sai do painel
+
+Tags: `@e2e`
+
+- **Dado** dois admins
+- **Quando** um deles escolhe "Sem papel extra" no próprio "Gerenciar" e confirma "Deixar de ser admin?"
+- **Então** vai para a capa com o aviso "Você não é mais admin. Se foi engano, peça a outro admin para devolver o papel."
+- **E** `/admin/papeis` passa a responder 404 para ele (D-10)
+
+## Cenário: Corrida do último admin mostra o erro
+
+Tags: `@e2e`
+
+- **Dado** dois admins A e B, e A na confirmação "Deixar de ser admin?"
+- **Quando** B perde o papel no banco antes de A confirmar e A confirma
+- **Então** a confirmação continua aberta com "Não deu: {nome} é o único admin agora. Torne outra pessoa admin antes." e A continua admin
+
+## Cenário: Sessão expirada leva para Entrar
+
+Tags: `@e2e`
+
+- **Dado** o admin na confirmação de uma mudança
+- **Quando** a sessão some antes de ele confirmar e ele confirma
+- **Então** vai para `/entrar?erro=sessao&next=/admin/papeis` e a mudança não acontece
+
+## Cenário: API fora mostra o erro do painel
+
+Tags: `@e2e`
+
+- **Dado** um admin logado e a API fora do ar
+- **Quando** ele abre `/admin/papeis`
+- **Então** vê "Não deu para carregar o painel agora. A API pode estar acordando; recarregue em um minuto." com o link "Recarregar"
+- **E** nunca o conteúdo do painel
+
+## Cenário: Tabela cabe em 1024px
+
+Tags: `@e2e` (backstop E9, teste do 03-24)
+
+- **Dado** o painel aberto com a janela em 1024px
+- **Então** as seis colunas cabem sem rolagem lateral
