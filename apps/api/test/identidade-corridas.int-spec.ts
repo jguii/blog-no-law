@@ -167,7 +167,8 @@ describe('identidade: invariantes sob concorrência', () => {
     });
   });
   describe('WR-08: login com bootstrap e mudança de papel travam na mesma ordem', () => {
-    const esperar = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+    const esperar = (ms: number): Promise<void> =>
+      new Promise((resolve) => setTimeout(resolve, ms));
 
     // Quantas conexões do banco de teste estão paradas esperando uma trava.
     async function esperandoTrava(minimo: number): Promise<void> {
@@ -211,6 +212,51 @@ describe('identidade: invariantes sob concorrência', () => {
         expect(resMudanca.ok).toBe(true);
         expect(resLogin.status).toBe(200);
         expect(await papelNoBanco(alvo.id)).toBe('moderator');
+      } finally {
+        await segurador.query('ROLLBACK').catch(() => undefined);
+        await segurador.end();
+      }
+    });
+
+    // O histórico referencia o ator por chave estrangeira, o que pede um `FOR KEY SHARE` na linha
+    // dele. Se a trava do alvo fosse `FOR UPDATE`, o ator travado como alvo por outra transação
+    // fecharia um ciclo com o lock dos admins.
+    it('não dá deadlock quando dois admins se rebaixam ao mesmo tempo, com o lock já disputado', async () => {
+      const a = await entrarComo(BOOT_A, { username: 'chefe' });
+      const b = await entrarComo(BOOT_B, { username: 'vice' });
+      await dono.query("UPDATE profiles SET role = 'admin' WHERE id = $1", [b.id]);
+
+      const segurador = new pg.Client({ connectionString: inject('adminDbUrl') });
+      await segurador.connect();
+      await segurador.query('BEGIN');
+      await segurador.query("SELECT pg_advisory_xact_lock(hashtext('identidade:admins'))");
+      try {
+        const papeis = app.get(PapeisService);
+        const resultado = <T>(p: Promise<T>) =>
+          p.then(
+            () => ({ ok: true as const }),
+            (erro: unknown) => ({ ok: false as const, erro }),
+          );
+        const um = resultado(papeis.mudarPapel(a.id, b.id, 'none'));
+        await esperandoTrava(1);
+        const dois = resultado(papeis.mudarPapel(b.id, a.id, 'none'));
+        await esperandoTrava(2);
+        await segurador.query('COMMIT');
+
+        const [r1, r2] = await Promise.all([um, dois]);
+
+        // Um rebaixa o outro; o segundo já não é admin quando chega ao lock (403) ou esbarra no
+        // último admin (409). Nunca um deadlock (500).
+        const falhas = [r1, r2].flatMap((r) => (r.ok ? [] : [r.erro]));
+        expect([r1, r2].filter((r) => r.ok)).toHaveLength(1);
+        expect(falhas).toHaveLength(1);
+        expect(JSON.stringify(falhas[0], Object.getOwnPropertyNames(falhas[0]))).not.toMatch(
+          /40P01|deadlock/,
+        );
+        const admins = await dono.query(
+          "SELECT count(*)::int AS n FROM profiles WHERE role = 'admin'",
+        );
+        expect(admins.rows[0].n).toBe(1);
       } finally {
         await segurador.query('ROLLBACK').catch(() => undefined);
         await segurador.end();

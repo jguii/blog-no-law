@@ -129,14 +129,16 @@ export class PapeisService {
     };
   }
 
-  // D-10/D-11: lock do último admin, alvo travado, UPDATE e histórico na mesma transação. O trigger
+  // D-10/D-11: alvo travado, lock do último admin, UPDATE e histórico na mesma transação. O trigger
   // do banco é a segunda trava: se ele disparar (23514), a resposta é a mesma.
   async mudarPapel(atorId: string, alvoId: string, papel: Papel): Promise<ResultadoMudanca> {
     try {
       return await this.banco().$transaction(async (tx) => {
+        // Ordem das travas em toda a API: linha do perfil primeiro, lock dos admins depois (é a ordem
+        // do login com bootstrap e a do trigger do banco). Inverter isso dá deadlock (WR-08).
+        const alvo = await this.travarAlvo(tx, alvoId);
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('identidade:admins'))`;
         await this.exigirAtorAdmin(tx, atorId);
-        const alvo = await this.travarAlvo(tx, alvoId);
         const rebaixouASiMesmo = atorId === alvoId && papel !== 'admin' && alvo.role === 'admin';
         if (alvo.role === papel) {
           return { pessoa: this.paraPessoa(alvo), rebaixouASiMesmo: false };
@@ -235,9 +237,13 @@ export class PapeisService {
     if (ator?.role !== 'admin') throw new ForbiddenException();
   }
 
+  // `FOR NO KEY UPDATE` e não `FOR UPDATE`: o histórico referencia o ator por chave estrangeira, o que
+  // pede `FOR KEY SHARE` na linha dele, e `FOR UPDATE` bloquearia isso quando o ator é alvo de outra
+  // transação (dois admins se rebaixando), fechando um ciclo com o lock dos admins. As escritas
+  // continuam serializadas, pois `FOR NO KEY UPDATE` conflita com ele mesmo e com o UPDATE.
   private async travarAlvo(tx: Prisma.TransactionClient, alvoId: string): Promise<LinhaPerfil> {
     const achados = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM profiles WHERE id = ${alvoId}::uuid FOR UPDATE`;
+      SELECT id FROM profiles WHERE id = ${alvoId}::uuid FOR NO KEY UPDATE`;
     if (achados.length === 0) throw new NotFoundException({ codigo: 'nao_encontrado' });
     return tx.profile.findUniqueOrThrow({ where: { id: alvoId } });
   }
