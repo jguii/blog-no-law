@@ -214,8 +214,6 @@ test('@e2e Histórico conta cada mudança, do mais novo ao mais velho, só para 
 test('@e2e Discord fora não muda ninguém e a segunda ressincronização manda esperar', async ({
   page,
 }) => {
-  // Com o Discord fora o cliente do bot tenta de novo antes de desistir de cada perfil (03-18).
-  test.setTimeout(120_000);
   const marcos = membro('marcos', NOME_MEMBRO);
   await entrarComo(page, marcos);
   await page.context().clearCookies();
@@ -229,7 +227,7 @@ test('@e2e Discord fora não muda ninguém e a segunda ressincronização manda 
   const alerta = page.getByRole('alert').filter({ hasText: 'O Discord não respondeu.' });
   await expect(alerta).toHaveText(
     'O Discord não respondeu. Ninguém ganhou nem perdeu permissão. Tente de novo em alguns minutos.',
-    { timeout: 60_000 },
+    { timeout: 20_000 },
   );
   expect((await perfilPorDiscordId(marcos.id))?.clan_member).toBe(true);
   await expect(page.getByText('Ainda não houve conferência geral.')).toBeVisible();

@@ -288,12 +288,36 @@ export type EntradaSincronizacao =
 // `alerta`: a frase vai para um `role="alert"` (falha); as outras, para o `role="status"`.
 export type MensagemSincronizacao = { texto: string; alerta: boolean };
 
-// A frase do resultado do "Ressincronizar" (D-02, D-04).
+function contagem(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+// A frase do resultado do "Ressincronizar" (D-02, D-04). Falha do Discord nunca é "tudo certo": a rodada
+// que não conferiu ninguém é um alerta, e a parcial diz quantas pessoas ficaram como estavam.
 export function mensagemSincronizacao(entrada: EntradaSincronizacao): MensagemSincronizacao {
   if (entrada.ok) {
-    const { conferidos, cargos } = entrada.resultado;
+    const { status, total, conferidos, falhas, cargos } = entrada.resultado;
+    if (status === 'falhou') {
+      return {
+        texto:
+          'O Discord não respondeu. Ninguém ganhou nem perdeu permissão. Tente de novo em alguns minutos.',
+        alerta: true,
+      };
+    }
+    if (status === 'parcial') {
+      return {
+        texto: `Conferidos ${conferidos} de ${total} perfis. O Discord não respondeu para ${falhas}; essas pessoas ficaram como estavam.`,
+        alerta: false,
+      };
+    }
     return {
-      texto: `Pronto: ${conferidos} perfis e ${cargos} cargos conferidos com o Discord.`,
+      texto: `Pronto: ${contagem(conferidos, 'perfil', 'perfis')} e ${contagem(cargos, 'cargo', 'cargos')} conferidos com o Discord.`,
+      alerta: false,
+    };
+  }
+  if (entrada.status === 409 && entrada.codigo === 'sincronizacao_recente') {
+    return {
+      texto: 'Uma ressincronização acabou de rodar. Espere um minuto para pedir outra.',
       alerta: false,
     };
   }
