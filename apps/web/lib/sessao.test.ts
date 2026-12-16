@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MeResponse } from '@blog/shared/auth';
-import { conviteDoDiscord, resolverSessao, sessaoWebSchema, tipoDeAviso } from './sessao';
+import {
+  conviteDoDiscord,
+  criarCarregadorSessao,
+  resolverSessao,
+  sessaoWebSchema,
+  tipoDeAviso,
+} from './sessao';
 
 const ME: MeResponse = {
   perfil: {
@@ -211,4 +217,44 @@ describe('conviteDoDiscord (T-03-40)', () => {
       data: { estado: 'deslogado', aviso: { tipo: 'nao-membro', convite: null } },
     });
   });
+});
+
+describe('criarCarregadorSessao (D-22, WR-11)', () => {
+  const json = (corpo: unknown, status = 200) =>
+    new Response(JSON.stringify(corpo), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  it('guarda o sucesso: várias leituras fazem uma só chamada', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockImplementation(() => Promise.resolve(json({ estado: 'deslogado' })));
+    const carregar = criarCarregadorSessao(fetchImpl);
+    const [a, b] = await Promise.all([carregar(), carregar()]);
+    expect(await carregar()).toEqual({ estado: 'deslogado' });
+    expect(a).toEqual({ estado: 'deslogado' });
+    expect(b).toEqual({ estado: 'deslogado' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledWith('/api/sessao', { cache: 'no-store' });
+  });
+
+  it.each([
+    ['erro de rede', () => Promise.reject(new TypeError('rede'))],
+    ['500 da rota', () => Promise.resolve(json({ erro: 'x' }, 500))],
+    ['corpo que não é JSON', () => Promise.resolve(new Response('<html>', { status: 200 }))],
+    ['corpo fora do contrato', () => Promise.resolve(json({ estado: 'qualquer' }))],
+  ])(
+    '%s não fica guardado: devolve null e a próxima leitura tenta de novo',
+    async (_nome, falha) => {
+      const fetchImpl = vi
+        .fn()
+        .mockImplementationOnce(falha)
+        .mockImplementation(() => Promise.resolve(json({ estado: 'deslogado' })));
+      const carregar = criarCarregadorSessao(fetchImpl);
+      expect(await carregar()).toBeNull();
+      expect(await carregar()).toEqual({ estado: 'deslogado' });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    },
+  );
 });
