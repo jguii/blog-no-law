@@ -274,11 +274,9 @@ test('@e2e Corrida do último admin mostra o erro e mantém o admin', async ({ p
   await page.getByTestId('confirmar-mudanca').click();
 
   await expect(
-    dialogo
-      .getByRole('alert')
-      .filter({
-        hasText: `Não deu: ${NOME_ADMIN} é o único admin agora. Torne outra pessoa admin antes.`,
-      }),
+    dialogo.getByRole('alert').filter({
+      hasText: `Não deu: ${NOME_ADMIN} é o único admin agora. Torne outra pessoa admin antes.`,
+    }),
   ).toBeVisible();
   await expect(dialogo.getByRole('heading', { name: 'Deixar de ser admin?' })).toBeVisible();
   const resposta = await page.goto('/admin/papeis');

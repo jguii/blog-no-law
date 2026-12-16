@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { ErroPainel } from '@/components/admin/erro-painel';
 import { NavPainel } from '@/components/admin/nav-painel';
 import { BrushStroke } from '@/components/ornaments/brush-stroke';
 import { Card, CardContent } from '@/components/ui/card';
@@ -20,8 +21,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PapeisLayout({ children }: { children: ReactNode }) {
   const acesso = await carregarAdmin();
+  // Sem confirmar o papel não há como saber se a pessoa é admin: só a frase de erro, nunca o painel.
   if (acesso.estado !== 'ok') {
-    return <p role="status">Painel indisponível.</p>;
+    return (
+      <Card className="mx-auto max-w-190 overflow-hidden">
+        <div aria-hidden="true" className="bg-brand h-1.5" />
+        <CardContent className="flex flex-col gap-4">
+          <h1 className="text-display text-balance">Painel indisponível</h1>
+          <ErroPainel />
+        </CardContent>
+      </Card>
+    );
   }
 
   return (

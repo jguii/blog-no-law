@@ -3,18 +3,29 @@
 import {
   createContext,
   useActionState,
+  useCallback,
   useContext,
   useId,
   useMemo,
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from 'react';
 import type { Papel } from '@blog/shared/auth';
 import type { Pessoa } from '@blog/shared/papeis';
-import { mudarPapel, type ResultadoAcao } from '@/app/admin/papeis/actions';
+import { mudarPapel, mudarPublicacao, type ResultadoAcao } from '@/app/admin/papeis/actions';
 import { Avatar } from '@/components/conta/avatar';
 import { Button } from '@/components/ui/button';
+import {
+  confirmacaoDe,
+  estadoDaPublicacao,
+  linhaDoCargo,
+  mensagemErro,
+  textoBloqueioIndisponivel,
+  textoUnicoAdmin,
+  type AcaoPainel,
+} from '@/lib/admin';
 
 // Mensagem do resultado da última ação (UI-SPEC S10): o diálogo publica, a lista mostra acima da tabela.
 const ResultadoContexto = createContext<{
@@ -58,165 +69,79 @@ const OPCOES: { valor: Papel; titulo: string; descricao: string }[] = [
   },
 ];
 
-const DATA = new Intl.DateTimeFormat('pt-BR', {
-  dateStyle: 'medium',
-  timeZone: 'America/Sao_Paulo',
-});
+export type Etapa = { tipo: 'gerenciar' } | { tipo: 'confirmar'; acao: AcaoPainel };
 
-function linhaDeEstado(pessoa: Pessoa): string {
-  if (!pessoa.conferido) return 'Cargo do clã ainda não conferido';
-  const cargo = pessoa.membro ? 'Tem o cargo do clã' : 'Não tem o cargo do clã';
-  return pessoa.ultimaConferencia
-    ? `${cargo} · conferido em ${DATA.format(new Date(pessoa.ultimaConferencia))}`
-    : cargo;
+// Esc não fecha o diálogo enquanto a mudança está sendo salva (UI-SPEC "Diálogos").
+export function aoCancelar(evento: { preventDefault: () => void }, pendente: boolean): void {
+  if (pendente) evento.preventDefault();
 }
 
-function confirmacaoDe(nome: string, papel: Papel) {
-  if (papel === 'moderator') {
-    return {
-      titulo: `Tornar ${nome} moderador?`,
-      texto: `${nome} vai poder publicar mesmo sem o cargo do clã e recebe as ferramentas de moderação quando elas chegarem.`,
-      botao: 'Sim, tornar moderador',
-      estilo: 'primary' as const,
-    };
-  }
-  if (papel === 'admin') {
-    return {
-      titulo: `Tornar ${nome} admin?`,
-      texto: 'Admin muda o papel de qualquer pessoa, inclusive o seu, e escolhe as insígnias.',
-      botao: 'Sim, tornar admin',
-      estilo: 'primary' as const,
-    };
-  }
-  return {
-    titulo: `Mudar o papel de ${nome}?`,
-    texto: `${nome} volta a seguir só o cargo do Discord.`,
-    botao: 'Sim, mudar',
-    estilo: 'primary' as const,
-  };
-}
-
-type Props = { pessoa: Pessoa; souEu: boolean };
-
-export function DialogoGerenciar({ pessoa }: Props) {
-  const [aberto, setAberto] = useState(false);
-  const gatilho = useRef<HTMLButtonElement>(null);
-  const abrirModal = (el: HTMLDialogElement | null) => {
-    if (el && !el.open) el.showModal();
-  };
-  return (
-    <>
-      <Button
-        ref={gatilho}
-        variant="secondary"
-        size="sm"
-        aria-label={`Gerenciar ${pessoa.nome}`}
-        onClick={() => setAberto(true)}
-      >
-        Gerenciar
-      </Button>
-      {aberto && (
-        <Conteudo
-          pessoa={pessoa}
-          dialogoRef={abrirModal}
-          aoFechar={() => {
-            setAberto(false);
-            gatilho.current?.focus();
-          }}
-        />
-      )}
-    </>
-  );
-}
-
-function Conteudo({
-  pessoa,
-  dialogoRef,
-  aoFechar,
-}: {
+type ViewProps = {
   pessoa: Pessoa;
-  dialogoRef: (el: HTMLDialogElement | null) => void;
-  aoFechar: () => void;
-}) {
-  const { publicar } = useContext(ResultadoContexto);
-  const elemento = useRef<HTMLDialogElement | null>(null);
+  souEu: boolean;
+  unicoAdmin: boolean;
+  etapa: Etapa;
+  escolha: Papel;
+  pendente: boolean;
+  // Frase de erro da confirmação, já montada (`role="alert"`).
+  erro: string | null;
+  dialogoRef: Ref<HTMLDialogElement>;
+  // Ação do formulário da confirmação (a Server Action da etapa).
+  acionar: (formData: FormData) => void;
+  onEscolher: (papel: Papel) => void;
+  onConfirmar: (acao: AcaoPainel) => void;
+  onVoltar: () => void;
+  onFechar: () => void;
+  onClose: () => void;
+};
+
+// A casca do diálogo, sem estado: tudo chega por props, para os testes de unidade (ambiente `node`, sem
+// DOM) olharem o HTML de cada situação.
+export function DialogoView({
+  pessoa,
+  souEu,
+  unicoAdmin,
+  etapa,
+  escolha,
+  pendente,
+  erro,
+  dialogoRef,
+  acionar,
+  onEscolher,
+  onConfirmar,
+  onVoltar,
+  onFechar,
+  onClose,
+}: ViewProps) {
   const tituloId = useId();
   const textoId = useId();
-  const [escolha, setEscolha] = useState<Papel>(pessoa.papel);
-  const [confirmando, setConfirmando] = useState(false);
-  const [dispensado, setDispensado] = useState<ResultadoAcao | null>(null);
-
-  const [estado, acionar, pendente] = useActionState(
-    async (anterior: ResultadoAcao | null, formData: FormData) => {
-      const resultado = await mudarPapel(anterior, formData);
-      if (resultado.ok) {
-        publicar(resultado.mensagem);
-        elemento.current?.close();
-      }
-      return resultado;
-    },
-    null,
-  );
-  const erro = estado && !estado.ok && estado !== dispensado;
-  const confirmacao = confirmacaoDe(pessoa.nome, escolha);
+  const notaId = useId();
+  const ultimoAdmin = unicoAdmin && pessoa.papel === 'admin';
+  const confirmando = etapa.tipo === 'confirmar';
 
   return (
     <dialog
-      ref={(el) => {
-        elemento.current = el;
-        dialogoRef(el);
-      }}
+      ref={dialogoRef}
       aria-labelledby={tituloId}
       aria-describedby={confirmando ? textoId : undefined}
-      aria-busy={pendente}
+      aria-busy={pendente ? true : undefined}
       data-testid="dialogo-gerenciar"
-      onCancel={(evento) => {
-        if (pendente) evento.preventDefault();
-      }}
-      onClose={aoFechar}
+      onCancel={(evento) => aoCancelar(evento, pendente)}
+      onClose={onClose}
       className="bg-card text-card-foreground border-border m-auto w-[calc(100%-32px)] max-w-140 rounded-md border p-6 backdrop:bg-black/60 sm:p-8 light:shadow-folha"
     >
-      {confirmando ? (
-        <div className="flex flex-col gap-6">
-          <h2 id={tituloId} className="text-heading font-sans font-bold [overflow-wrap:anywhere]">
-            {confirmacao.titulo}
-          </h2>
-          <p id={textoId} className="text-body">
-            {confirmacao.texto}
-          </p>
-          {erro && (
-            <p role="alert" className="border-destructive text-body border-l-2 py-2 pl-4">
-              Não deu para salvar a mudança. Tente de novo; se continuar, a API pode estar acordando
-              (leva até um minuto).
-            </p>
-          )}
-          <form action={acionar} className="flex flex-col-reverse gap-4 sm:flex-row sm:justify-end">
-            <input type="hidden" name="pessoaId" value={pessoa.id} />
-            <input type="hidden" name="papel" value={escolha} />
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              autoFocus
-              disabled={pendente}
-              onClick={() => {
-                setDispensado(estado);
-                setConfirmando(false);
-              }}
-            >
-              Voltar
-            </Button>
-            <Button
-              type="submit"
-              variant={confirmacao.estilo}
-              size="sm"
-              disabled={pendente}
-              data-testid="confirmar-mudanca"
-            >
-              {pendente ? 'Salvando…' : confirmacao.botao}
-            </Button>
-          </form>
-        </div>
+      {etapa.tipo === 'confirmar' ? (
+        <Confirmacao
+          etapa={etapa}
+          pessoa={pessoa}
+          souEu={souEu}
+          pendente={pendente}
+          erro={erro}
+          tituloId={tituloId}
+          textoId={textoId}
+          acionar={acionar}
+          onVoltar={onVoltar}
+        />
       ) : (
         <div className="flex flex-col gap-6">
           <h2 id={tituloId} className="text-heading font-sans font-bold [overflow-wrap:anywhere]">
@@ -228,56 +153,302 @@ function Conteudo({
               <span className="text-label [overflow-wrap:anywhere]">{pessoa.nome}</span>
               <span className="text-label text-muted-foreground font-normal">@{pessoa.handle}</span>
               <span className="text-label text-muted-foreground font-normal">
-                {linhaDeEstado(pessoa)}
+                {linhaDoCargo(pessoa)}
               </span>
             </div>
           </div>
-          <fieldset className="flex flex-col gap-2">
+
+          <fieldset
+            className="flex flex-col gap-2"
+            aria-describedby={ultimoAdmin ? notaId : undefined}
+          >
             <legend className="text-label mb-2">Papel no blog</legend>
-            {OPCOES.map((opcao) => (
-              <label
-                key={opcao.valor}
-                className="flex min-h-11 cursor-pointer items-start gap-3 py-1"
-              >
-                <input
-                  type="radio"
-                  name="papel-escolhido"
-                  value={opcao.valor}
-                  checked={escolha === opcao.valor}
-                  onChange={() => setEscolha(opcao.valor)}
-                  className="accent-primary mt-1 size-5 shrink-0"
-                />
-                <span className="flex flex-col">
-                  <span className="text-body font-bold">{opcao.titulo}</span>
-                  <span className="text-label text-muted-foreground font-normal">
-                    {opcao.descricao}
+            {OPCOES.map((opcao) => {
+              const desabilitada = ultimoAdmin && opcao.valor !== 'admin';
+              return (
+                <label
+                  key={opcao.valor}
+                  className="flex min-h-11 cursor-pointer items-start gap-3 py-1 has-disabled:cursor-not-allowed has-disabled:opacity-60"
+                >
+                  <input
+                    type="radio"
+                    name="papel-escolhido"
+                    value={opcao.valor}
+                    checked={escolha === opcao.valor}
+                    disabled={desabilitada}
+                    onChange={() => onEscolher(opcao.valor)}
+                    className="accent-primary mt-1 size-5 shrink-0"
+                  />
+                  <span className="flex flex-col">
+                    <span className="text-body font-bold">{opcao.titulo}</span>
+                    <span className="text-label text-muted-foreground font-normal">
+                      {opcao.descricao}
+                    </span>
                   </span>
-                </span>
-              </label>
-            ))}
+                </label>
+              );
+            })}
+            {ultimoAdmin && (
+              <p
+                id={notaId}
+                role="note"
+                className="border-destructive text-label border-l-2 py-2 pl-4 font-normal"
+              >
+                {textoUnicoAdmin(pessoa.nome, souEu)}
+              </p>
+            )}
             <div>
               <Button
                 type="button"
                 size="sm"
                 disabled={escolha === pessoa.papel}
-                onClick={() => setConfirmando(true)}
+                onClick={() => onConfirmar({ tipo: 'papel', para: escolha })}
               >
                 Mudar papel
               </Button>
             </div>
           </fieldset>
+
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-label mb-2">Publicação</legend>
+            <p className="text-body">{estadoDaPublicacao(pessoa)}</p>
+            <Bloqueio pessoa={pessoa} onConfirmar={onConfirmar} />
+          </fieldset>
+
           <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => elemento.current?.close()}
-            >
+            <Button type="button" variant="secondary" size="sm" onClick={onFechar}>
               Fechar
             </Button>
           </div>
         </div>
       )}
     </dialog>
+  );
+}
+
+// Bloquear só vale para quem não é moderador nem admin (D-08); sem o cargo do clã e sem bloqueio, bloquear
+// não mudaria nada, então a seção mostra só o texto.
+function Bloqueio({
+  pessoa,
+  onConfirmar,
+}: {
+  pessoa: Pessoa;
+  onConfirmar: (acao: AcaoPainel) => void;
+}) {
+  if (pessoa.papel !== 'none') {
+    return (
+      <>
+        <div>
+          <Button type="button" variant="destructive" size="sm" disabled>
+            Bloquear publicação
+          </Button>
+        </div>
+        <p className="text-label text-muted-foreground font-normal">
+          {textoBloqueioIndisponivel(pessoa.papel)}
+        </p>
+      </>
+    );
+  }
+  if (pessoa.publicacao === 'bloqueada') {
+    return (
+      <div>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => onConfirmar({ tipo: 'publicacao', bloquear: false })}
+        >
+          Desbloquear publicação
+        </Button>
+      </div>
+    );
+  }
+  if (pessoa.publicacao === 'sem_permissao') return null;
+  return (
+    <div>
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        onClick={() => onConfirmar({ tipo: 'publicacao', bloquear: true })}
+      >
+        Bloquear publicação
+      </Button>
+    </div>
+  );
+}
+
+function Confirmacao({
+  etapa,
+  pessoa,
+  souEu,
+  pendente,
+  erro,
+  tituloId,
+  textoId,
+  acionar,
+  onVoltar,
+}: {
+  etapa: Extract<Etapa, { tipo: 'confirmar' }>;
+  pessoa: Pessoa;
+  souEu: boolean;
+  pendente: boolean;
+  erro: string | null;
+  tituloId: string;
+  textoId: string;
+  acionar: (formData: FormData) => void;
+  onVoltar: () => void;
+}) {
+  const confirmacao = confirmacaoDe(etapa.acao, pessoa, { souEu });
+  return (
+    <div className="flex flex-col gap-6">
+      <h2 id={tituloId} className="text-heading font-sans font-bold [overflow-wrap:anywhere]">
+        {confirmacao.titulo}
+      </h2>
+      <p id={textoId} className="text-body">
+        {confirmacao.texto}
+      </p>
+      {erro && (
+        <p role="alert" className="border-destructive text-body border-l-2 py-2 pl-4">
+          {erro}
+        </p>
+      )}
+      <form action={acionar} className="flex flex-col-reverse gap-4 sm:flex-row sm:justify-end">
+        <input type="hidden" name="pessoaId" value={pessoa.id} />
+        {etapa.acao.tipo === 'papel' ? (
+          <>
+            <input type="hidden" name="papel" value={etapa.acao.para} />
+            <input type="hidden" name="papelAnterior" value={pessoa.papel} />
+          </>
+        ) : (
+          <input type="hidden" name="bloqueada" value={String(etapa.acao.bloquear)} />
+        )}
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          autoFocus
+          disabled={pendente}
+          onClick={onVoltar}
+        >
+          Voltar
+        </Button>
+        <Button
+          type="submit"
+          variant={confirmacao.estilo}
+          size="sm"
+          disabled={pendente}
+          data-testid="confirmar-mudanca"
+        >
+          {pendente ? 'Salvando…' : confirmacao.botao}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+type AcaoDoServidor = (
+  anterior: ResultadoAcao | null,
+  formData: FormData,
+) => Promise<ResultadoAcao>;
+
+// Uma Server Action ligada ao estado do diálogo. Sucesso chama `aoConcluir`; a falha fica em `falha` até a
+// pessoa voltar (`dispensar`) ou tentar de novo (uma resposta nova é outro objeto).
+function useAcao(acao: AcaoDoServidor, aoConcluir: (mensagem: string) => void) {
+  const [dispensado, setDispensado] = useState<ResultadoAcao | null>(null);
+  const [estado, acionar, pendente] = useActionState(
+    async (anterior: ResultadoAcao | null, formData: FormData) => {
+      const resultado = await acao(anterior, formData);
+      if (resultado.irPara) window.location.assign(resultado.irPara);
+      else if (resultado.ok) aoConcluir(resultado.mensagem);
+      return resultado;
+    },
+    null,
+  );
+  // Com `irPara` a página está de saída: nada de erro piscando antes da navegação.
+  const falha = estado && !estado.ok && !estado.irPara && estado !== dispensado ? estado : null;
+  return { acionar, pendente, falha, dispensar: () => setDispensado(estado) };
+}
+
+type Props = { pessoa: Pessoa; souEu: boolean; unicoAdmin: boolean };
+
+export function DialogoGerenciar({ pessoa, souEu, unicoAdmin }: Props) {
+  const [aberto, setAberto] = useState(false);
+  const gatilho = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button
+        ref={gatilho}
+        variant="secondary"
+        size="sm"
+        aria-label={`Gerenciar ${pessoa.nome}`}
+        onClick={() => setAberto(true)}
+      >
+        Gerenciar
+      </Button>
+      {/* Só existe aberto: com 50 linhas não há 50 diálogos escondidos na página. */}
+      {aberto && (
+        <DialogoAberto
+          pessoa={pessoa}
+          souEu={souEu}
+          unicoAdmin={unicoAdmin}
+          aoFechar={() => {
+            setAberto(false);
+            gatilho.current?.focus();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function DialogoAberto({ pessoa, souEu, unicoAdmin, aoFechar }: Props & { aoFechar: () => void }) {
+  const { publicar } = useContext(ResultadoContexto);
+  const elemento = useRef<HTMLDialogElement | null>(null);
+  const jaAbriu = useRef(false);
+  const [etapa, setEtapa] = useState<Etapa>({ tipo: 'gerenciar' });
+  const [escolha, setEscolha] = useState<Papel>(pessoa.papel);
+
+  const concluir = (mensagem: string) => {
+    publicar(mensagem);
+    elemento.current?.close();
+  };
+  // Modal nativo: foco preso, Esc e fundo inerte sem pacote. Abre uma vez só, na montagem: com a ref estável o
+  // React não a chama de novo a cada render (um render entre `close()` e a remoção reabriria o diálogo).
+  const montar = useCallback((el: HTMLDialogElement | null) => {
+    elemento.current = el;
+    if (el && !el.open && !jaAbriu.current) {
+      jaAbriu.current = true;
+      el.showModal();
+    }
+  }, []);
+  const papel = useAcao(mudarPapel, concluir);
+  const publicacao = useAcao(mudarPublicacao, concluir);
+
+  const confirmando = etapa.tipo === 'confirmar' ? etapa.acao : null;
+  const emAndamento = confirmando?.tipo === 'publicacao' ? publicacao : papel;
+  const falha = confirmando ? emAndamento.falha : null;
+
+  return (
+    <DialogoView
+      pessoa={pessoa}
+      souEu={souEu}
+      unicoAdmin={unicoAdmin}
+      etapa={etapa}
+      escolha={escolha}
+      pendente={papel.pendente || publicacao.pendente}
+      erro={falha ? mensagemErro(falha.status, falha.codigo, pessoa.nome) : null}
+      dialogoRef={montar}
+      acionar={emAndamento.acionar}
+      onEscolher={setEscolha}
+      onConfirmar={(acao) => setEtapa({ tipo: 'confirmar', acao })}
+      onVoltar={() => {
+        papel.dispensar();
+        publicacao.dispensar();
+        setEtapa({ tipo: 'gerenciar' });
+      }}
+      onFechar={() => elemento.current?.close()}
+      onClose={aoFechar}
+    />
   );
 }

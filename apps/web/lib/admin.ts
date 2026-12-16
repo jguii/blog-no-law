@@ -1,0 +1,227 @@
+import type { Pessoa, Publicacao } from '@blog/shared/papeis';
+import type { Papel } from '@blog/shared/auth';
+
+// Frases do painel de papéis (UI-SPEC "Painel de papéis", "Diálogo Gerenciar" e "Destructive confirmation").
+// Módulo puro: sem imports de servidor, para a tela, as Server Actions e os testes usarem as mesmas frases.
+
+export type AcaoPainel = { tipo: 'papel'; para: Papel } | { tipo: 'publicacao'; bloquear: boolean };
+
+export type Confirmacao = {
+  titulo: string;
+  texto: string;
+  botao: string;
+  estilo: 'primary' | 'destructive';
+};
+
+type PapelExtra = Exclude<Papel, 'none'>;
+
+// ── Datas, sempre no fuso do clã (P13): o servidor da Vercel roda em UTC ────────────────────────────────
+
+const FUSO = 'America/Sao_Paulo';
+
+const PARTES_DATA = new Intl.DateTimeFormat('pt-BR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: FUSO,
+});
+
+function partes(iso: string): Record<string, string> {
+  const achadas: Record<string, string> = {};
+  for (const parte of PARTES_DATA.formatToParts(new Date(iso))) achadas[parte.type] = parte.value;
+  return achadas;
+}
+
+// "4 dez. 2026"
+export function formatarData(iso: string): string {
+  const p = partes(iso);
+  return `${p.day} ${p.month} ${p.year}`;
+}
+
+// "4 dez. 2026, 15:42"
+export function formatarDataHora(iso: string): string {
+  const p = partes(iso);
+  return `${p.day} ${p.month} ${p.year}, ${p.hour}:${p.minute}`;
+}
+
+// ── Rótulos da lista ────────────────────────────────────────────────────────────────────────────────────
+
+export function rotuloPapel(pessoa: Pick<Pessoa, 'papel' | 'membro'>): string {
+  if (pessoa.papel === 'admin') return 'Admin';
+  if (pessoa.papel === 'moderator') return 'Moderador';
+  return pessoa.membro ? 'Membro' : 'Usuário comum';
+}
+
+// O nome do papel no meio da frase ("o papel de moderador").
+export function nomeDoPapel(papel: PapelExtra): string {
+  return papel === 'admin' ? 'admin' : 'moderador';
+}
+
+export function rotuloCargoDoCla(pessoa: Pick<Pessoa, 'conferido' | 'membro'>): string {
+  if (!pessoa.conferido) return 'Ainda não conferido';
+  return pessoa.membro ? 'Tem' : 'Não tem';
+}
+
+export function rotuloPublicacao(publicacao: Publicacao): string {
+  if (publicacao === 'liberada') return 'Liberada';
+  return publicacao === 'bloqueada' ? 'Bloqueada' : 'Sem permissão';
+}
+
+export const TEXTO_ULTIMA_FALHOU = 'A última tentativa falhou';
+
+export function textoUltimaConferencia(iso: string | null): string {
+  return iso === null ? 'Nunca' : formatarDataHora(iso);
+}
+
+export function textoContagem(totalFiltrado: number, total: number): string {
+  if (totalFiltrado !== total) return `${totalFiltrado} de ${total} pessoas`;
+  return total === 1 ? '1 pessoa' : `${total} pessoas`;
+}
+
+// ── Diálogo Gerenciar ───────────────────────────────────────────────────────────────────────────────────
+
+export function linhaDoCargo(
+  pessoa: Pick<Pessoa, 'conferido' | 'membro' | 'ultimaConferencia'>,
+): string {
+  if (!pessoa.conferido) return 'Cargo do clã ainda não conferido';
+  const cargo = pessoa.membro ? 'Tem o cargo do clã' : 'Não tem o cargo do clã';
+  return pessoa.ultimaConferencia
+    ? `${cargo} · conferido em ${formatarData(pessoa.ultimaConferencia)}`
+    : cargo;
+}
+
+export function estadoDaPublicacao(pessoa: Pick<Pessoa, 'papel' | 'publicacao'>): string {
+  if (pessoa.papel !== 'none') return `Liberada pelo papel de ${nomeDoPapel(pessoa.papel)}`;
+  if (pessoa.publicacao === 'bloqueada') return 'Bloqueada pelo admin';
+  if (pessoa.publicacao === 'sem_permissao') return 'Sem permissão: não tem o cargo do clã';
+  return 'Liberada pelo cargo do clã';
+}
+
+// Bloqueio indisponível (D-08): para bloquear moderador ou admin, o admin primeiro tira o papel.
+export function textoBloqueioIndisponivel(papel: PapelExtra): string {
+  return `Para bloquear a publicação, primeiro tire o papel de ${nomeDoPapel(papel)}.`;
+}
+
+// Nota de último admin (D-10).
+export function textoUnicoAdmin(nome: string, souEu: boolean): string {
+  return souEu
+    ? 'Você é o único admin. Torne outra pessoa admin antes de deixar o papel.'
+    : `${nome} é o único admin. Torne outra pessoa admin antes de tirar este papel.`;
+}
+
+// ── Confirmações, resultados e erros ────────────────────────────────────────────────────────────────────
+
+export function confirmacaoDe(
+  acao: AcaoPainel,
+  pessoa: Pick<Pessoa, 'nome' | 'papel' | 'membro'>,
+  { souEu }: { souEu: boolean },
+): Confirmacao {
+  const { nome } = pessoa;
+
+  if (acao.tipo === 'publicacao') {
+    if (acao.bloquear) {
+      return {
+        titulo: `Bloquear a publicação de ${nome}?`,
+        texto: `${nome} continua entrando e lendo o blog, mas não publica até você desbloquear, mesmo com o cargo do clã. A mudança fica no histórico.`,
+        botao: 'Sim, bloquear',
+        estilo: 'destructive',
+      };
+    }
+    return {
+      titulo: `Desbloquear a publicação de ${nome}?`,
+      texto: `${nome} volta a publicar se tiver o cargo do clã.`,
+      botao: 'Sim, desbloquear',
+      estilo: 'primary',
+    };
+  }
+
+  // Rebaixar a si mesmo (D-10): o painel deixa de existir para a pessoa assim que ela confirmar.
+  if (pessoa.papel === 'admin' && souEu && acao.para !== 'admin') {
+    return {
+      titulo: 'Deixar de ser admin?',
+      texto:
+        'Você perde o acesso a este painel assim que confirmar. Só outro admin consegue devolver o papel.',
+      botao: 'Sim, deixar de ser admin',
+      estilo: 'destructive',
+    };
+  }
+
+  if (acao.para === 'admin') {
+    return {
+      titulo: `Tornar ${nome} admin?`,
+      texto: 'Admin muda o papel de qualquer pessoa, inclusive o seu, e escolhe as insígnias.',
+      botao: 'Sim, tornar admin',
+      estilo: 'primary',
+    };
+  }
+
+  if (acao.para === 'moderator') {
+    if (pessoa.papel === 'admin') {
+      return {
+        titulo: `Trocar ${nome} de admin para moderador?`,
+        texto: `${nome} perde o acesso a este painel e continua podendo publicar.`,
+        botao: 'Sim, trocar para moderador',
+        estilo: 'destructive',
+      };
+    }
+    return {
+      titulo: `Tornar ${nome} moderador?`,
+      texto: `${nome} vai poder publicar mesmo sem o cargo do clã e recebe as ferramentas de moderação quando elas chegarem.`,
+      botao: 'Sim, tornar moderador',
+      estilo: 'primary',
+    };
+  }
+
+  // Tirar o papel: a pessoa volta a seguir só o cargo do Discord.
+  const papel = pessoa.papel === 'admin' ? 'admin' : 'moderador';
+  return {
+    titulo: `Tirar o papel de ${papel} de ${nome}?`,
+    texto: pessoa.membro
+      ? `${nome} volta a ser membro e continua publicando pelo cargo do clã.`
+      : `${nome} não tem o cargo do clã e volta a ser usuário comum: lê o blog, mas não publica.`,
+    botao: 'Sim, tirar o papel',
+    estilo: 'destructive',
+  };
+}
+
+// As 6 frases de resultado (mensagem `role="status"` acima da lista). `antes` é a pessoa antes da mudança.
+export function mensagemResultado(acao: AcaoPainel, antes: Pick<Pessoa, 'nome' | 'papel'>): string {
+  const { nome } = antes;
+  if (acao.tipo === 'publicacao') {
+    return acao.bloquear
+      ? `A publicação de ${nome} foi bloqueada.`
+      : `A publicação de ${nome} foi desbloqueada.`;
+  }
+  if (acao.para === 'admin') return `${nome} agora é admin.`;
+  if (acao.para === 'moderator') {
+    return antes.papel === 'admin'
+      ? `${nome} agora é moderador, não mais admin.`
+      : `${nome} agora é moderador.`;
+  }
+  const anterior = antes.papel === 'admin' ? 'admin' : 'moderador';
+  return `${nome} não tem mais o papel de ${anterior}.`;
+}
+
+const ERRO_GENERICO =
+  'Não deu para salvar a mudança. Tente de novo; se continuar, a API pode estar acordando (leva até um minuto).';
+
+// Erro da confirmação (`role="alert"`). O 401 não passa por aqui: vai para `/entrar`.
+export function mensagemErro(
+  status: number | undefined,
+  codigo: string | undefined,
+  nome: string,
+): string {
+  if (status === 409 && codigo === 'ultimo_admin') {
+    return `Não deu: ${nome} é o único admin agora. Torne outra pessoa admin antes.`;
+  }
+  return ERRO_GENERICO;
+}
+
+// Defesa em profundidade das Server Actions (T-03-48): além da checagem nativa do Next, só a origem do
+// SITE_URL muda papel. A API continua sendo quem autoriza.
+export function origemPermitida(origem: string | null, siteUrl: URL): boolean {
+  return origem !== null && origem === siteUrl.origin;
+}
