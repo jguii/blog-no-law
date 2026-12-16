@@ -132,7 +132,57 @@ Plans:
   3. Visitante sem login navega por todas as páginas públicas, e qualquer ação de escrita o convida a entrar com Discord. A API recusa chamadas sem token, com token expirado ou forjado, ou com algoritmo, issuer ou audience errados.
   4. Admin promove e rebaixa usuários entre membro, moderador e admin num painel do blog. Remover o último admin é bloqueado com mensagem clara. As permissões vêm do banco do blog, nunca do token.
   5. Os cenários BDD de login, logout, gate de membro e painel de papéis rodam como E2E na CI (com Discord simulado) e passam, junto com testes negativos de JWT. O login funciona em produção com o Discord real.
-**Plans**: TBD
+**Plans**: 24/25 plans executed
+
+Plans:
+**Wave 1**
+- [x] 03-01-PLAN.md — Pacotes aprovados e o guard global de JWT do Supabase (JWKS ES256), com o 401 sem token de SEC-01
+- [x] 03-02-PLAN.md — Modelo de identidade no banco: RLS, histórico só de inserção, último admin protegido e contratos compartilhados
+- [x] 03-04-PLAN.md — Discord e Supabase de produção configurados pelo autor, spike do bot e runbooks
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 03-03-PLAN.md — Harness de E2E do D-29: GoTrue real, Discord falso e proxy, ligados ao Playwright e à CI
+- [x] 03-06-PLAN.md — Sessão na API: `POST /me/sessao` e `GET /me`, conferência do cargo com o bot e perfil just-in-time
+- [x] 03-17-PLAN.md — Matriz negativa de JWT (SEC-01), produção sem configuração de auth falha fechada e o BDD `api-jwt`
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 03-05-PLAN.md — Política de Privacidade para o login com Discord, com o checkpoint do texto (D-28)
+- [x] 03-07-PLAN.md — Papéis na API: guard de admin, rotas do painel, último admin e histórico
+- [x] 03-09-PLAN.md — Login no web: `/entrar`, início do OAuth, callback com PKCE e cookies httpOnly
+- [x] 03-18-PLAN.md — Bordas dos clientes do Discord e do Supabase contra servidores falsos (429, prazo, 404, identidade)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 03-08-PLAN.md — Sincronização com o Discord: rotina diária e Ressincronizar na API
+- [x] 03-19-PLAN.md — Desfechos do callback: aviso do primeiro login, `nl_conta`, cancelado, recusa, limite e destino seguro
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 03-10-PLAN.md — Conta no header: menu, sair só deste aparelho, avatar e a sessão visível com a API dormindo (D-30)
+- [x] 03-20-PLAN.md — Limite de taxa por pessoa (`SubThrottlerGuard`) nas rotas da sessão e do painel
+- [x] 03-21-PLAN.md — Escolha de insígnias na API: `GET` e `PUT /admin/insignias` na ordem do Discord
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 03-11-PLAN.md — Conta no menu ☰ e os avisos de sessão (membro, papel, não-membro, Discord fora, saiu)
+- [x] 03-12-PLAN.md — Tela de espera do login com a API acordando, `proxy.ts` que renova a sessão e noindex das rotas de conta
+- [x] 03-13-PLAN.md — Perfil público `/membros/@usuario`: rota da API, nome, `@`, insígnias na ordem, 404 e `@` antigo
+- [x] 03-22-PLAN.md — Menu da conta: avatar com iniciais, teclado e larguras de 768 e 1024px
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 03-23-PLAN.md — Perfil completo: insígnias na cor do cargo legível nos dois temas, selo, "no blog desde" e nota do dono
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 03-14-PLAN.md — Painel de papéis: lista de pessoas, diálogo Gerenciar, bloqueio de publicação e último admin
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 03-24-PLAN.md — Painel de papéis: busca, filtros e paginação pela URL, cards no celular e backstop de 1024px
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 03-15-PLAN.md — Painel: abas Insígnias e Histórico e o botão Ressincronizar
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 03-25-PLAN.md — Painel: muitos cargos, navegação em 320px, carregando e axe nas abas Insígnias e Histórico
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 03-16-PLAN.md — Verificações de produção, PR, merge, migration pelo pipeline e login real do autor
 **UI hint**: yes
 
 ### Phase 4: Publicar e moderar posts
@@ -241,7 +291,7 @@ As fases rodam em ordem numérica: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8. 
 |-------|----------------|--------|-----------|
 | 1. Esqueleto no ar com testes e CI | 14/14 | Complete    | 2026-11-26 |
 | 2. Identidade visual No Law | 14/14 | Complete    | 2026-11-29 |
-| 3. Login com Discord e controle de acesso | 0/TBD | Not started | - |
+| 3. Login com Discord e controle de acesso | 24/25 | In Progress | - |
 | 4. Publicar e moderar posts | 0/TBD | Not started | - |
 | 5. Imagens e YouTube nos posts | 0/TBD | Not started | - |
 | 6. Explorar, perfis e acervo | 0/TBD | Not started | - |

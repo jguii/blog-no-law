@@ -7,6 +7,8 @@ const combinations = [
   { variant: 'primary', size: 'sm' },
   { variant: 'secondary', size: 'default' },
   { variant: 'secondary', size: 'sm' },
+  { variant: 'destructive', size: 'default' },
+  { variant: 'destructive', size: 'sm' },
 ] as const;
 
 describe('buttonVariants', () => {
@@ -27,6 +29,30 @@ describe('buttonVariants', () => {
     expect(classes).toContain('border-2');
     expect(classes).toContain('border-foreground');
     expect(classes).not.toContain('bg-brand-button');
+  });
+
+  it('o destrutivo é contorno de 2px na cor de alerta, sem o gradiente', () => {
+    const classes = buttonVariants({ variant: 'destructive' });
+    expect(classes).toContain('border-2');
+    expect(classes).toContain('border-destructive');
+    expect(classes).toContain('text-destructive');
+    expect(classes).toContain('bg-transparent');
+    expect(classes).toContain('hover:bg-accent');
+    expect(classes).not.toContain('bg-brand-button');
+  });
+
+  it('o destrutivo difere do secundário só na cor: mesmo tamanho, foco e estado desabilitado', () => {
+    const secundario = buttonVariants({ variant: 'secondary', size: 'sm' }).split(' ');
+    const destrutivo = buttonVariants({ variant: 'destructive', size: 'sm' }).split(' ');
+    const soDoDestrutivo = destrutivo.filter((c) => !secundario.includes(c));
+    expect(soDoDestrutivo.sort()).toEqual(['border-destructive', 'text-destructive']);
+    expect(destrutivo).toContain('h-11');
+    expect(destrutivo).toContain('focus-visible:outline-ring');
+    expect(destrutivo).toContain('disabled:opacity-50');
+  });
+
+  it('o destrutivo não sobe no hover como o primário', () => {
+    expect(buttonVariants({ variant: 'destructive' })).not.toContain('hover:-translate-y-0.5');
   });
 
   it('o primário sobe no hover, sem movimento para quem pede menos animação', () => {

@@ -4,15 +4,15 @@
 # A allowlist abaixo libera SÓ literais exatos de credencial de TESTE LOCAL que já estão no
 # histórico versionado. Credencial real (produção, Supabase, Discord, tokens) NUNCA entra aqui:
 # se o gitleaks acusar um segredo de verdade, rotacione o segredo em vez de liberar o achado.
+# Usa a tabela `[allowlist]` (singular): o gitleaks 8.24 da CI ignora a forma `[[allowlists]]`.
 # Nada de regex genérica, de caminho inteiro, de commit inteiro ou de regra desligada.
 title = "Blog No Law"
 
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "Literais exatos de credencial de teste local (Postgres descartável em 127.0.0.1 e fixture de chave fictícia)"
-condition = "OR"
 regexes = [
   # Senha de teste do papel app_api, definida por ALTER ROLE no banco descartável de teste.
   '''^app_api_local_test$''',
@@ -20,4 +20,8 @@ regexes = [
   '''^postgres:postgres$''',
   # Chave fictícia usada como fixture do servidor falso em scripts/smoke-postgrest.test.mjs.
   '''^sb_publishable_TESTKEY_abc123XYZ$''',
+  # Chave sentinela fictícia de scripts/verify-supabase-auth.test.mjs (prova que o script não imprime a chave).
+  '''^sb_publishable_SENTINEL_KEY_0123456789$''',
+  # ID de Discord fictício das fixtures de teste da Fase 3 (não é de ninguém).
+  '''^777000111222333444$''',
 ]

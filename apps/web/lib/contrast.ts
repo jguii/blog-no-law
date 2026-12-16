@@ -48,3 +48,38 @@ export function parseThemeBlocks(css: string): Record<ThemeScope, Record<string,
   }
   return result;
 }
+
+export type TemaInsignia = 'dark' | 'light';
+export type CorDaInsignia = { hex: string; ajustada: boolean } | { neutra: true };
+
+// Fundo da insígnia em cada tema (`--muted`) e a cor com que se mistura a cor do cargo: branco no
+// escuro, preto no claro (UI-SPEC, "Insígnias com a cor do cargo").
+const FUNDO_INSIGNIA: Record<TemaInsignia, string> = { dark: '#1a0506', light: '#e2cfb2' };
+const MISTURA: Record<TemaInsignia, number> = { dark: 255, light: 0 };
+const RAZAO_MINIMA = 3;
+
+function paraHex(canais: readonly number[]): string {
+  return `#${canais.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+// Ponto da insígnia (WCAG 1.4.11, 3:1 contra o fundo): mistura a cor com branco (escuro) ou preto
+// (claro) em passos de 5% até a razão chegar a 3. Sempre termina: 100% de mistura passa de 13:1.
+export function ajustarHex(hex: string, tema: TemaInsignia): { hex: string; ajustada: boolean } {
+  const fundo = FUNDO_INSIGNIA[tema];
+  if (contrastRatio(hex, fundo) >= RAZAO_MINIMA) return { hex: hex.toLowerCase(), ajustada: false };
+  const valor = parseInt(hex.slice(1), 16);
+  const canais = [(valor >> 16) & 0xff, (valor >> 8) & 0xff, valor & 0xff];
+  for (let passo = 1; passo <= 20; passo += 1) {
+    const peso = passo * 0.05;
+    const misturado = paraHex(canais.map((c) => Math.round(c + (MISTURA[tema] - c) * peso)));
+    if (contrastRatio(misturado, fundo) >= RAZAO_MINIMA) return { hex: misturado, ajustada: true };
+  }
+  return { hex: paraHex([MISTURA[tema], MISTURA[tema], MISTURA[tema]]), ajustada: true };
+}
+
+// Cor do cargo do Discord (inteiro 0..0xffffff) para o ponto da insígnia no tema dado (D-16). A cor 0
+// é o "sem cor" do Discord e vira ponto neutro. Fora do intervalo também é neutro (T-03-70).
+export function corDaInsignia(cor: number, tema: TemaInsignia): CorDaInsignia {
+  if (!Number.isInteger(cor) || cor <= 0 || cor > 0xffffff) return { neutra: true };
+  return ajustarHex(paraHex([(cor >> 16) & 0xff, (cor >> 8) & 0xff, cor & 0xff]), tema);
+}

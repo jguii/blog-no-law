@@ -99,8 +99,14 @@ trap cleanup EXIT
 
 # A variável vai ao ambiente só deste comando; `-e DATABASE_URL` herda o valor sem expô-lo em `ps`.
 # --memory espelha o limite de 512 MB do plano Free da Render.
+# Em produção a API exige a configuração de auth e do Discord para subir (03-17). O smoke prova a
+# imagem, não o login: valores fictícios e não secretos bastam, e DISCORD_SYNC_ENABLED=false
+# impede a imagem de chamar o Discord com o token falso.
 DATABASE_URL="$DB_URL" docker run -d --name "$CONTAINER" --platform linux/amd64 --memory 512m \
   -e DATABASE_URL -e "PORT=${HOST_PORT}" -e NODE_ENV=production \
+  -e "SUPABASE_URL=https://smoke.invalid" -e "SUPABASE_PUBLISHABLE_KEY=sb_publishable_smoke" \
+  -e "DISCORD_BOT_TOKEN=smoke-token" -e "DISCORD_GUILD_ID=100000000000000001" \
+  -e "DISCORD_MEMBER_ROLE_IDS=100000000000000002" -e "DISCORD_SYNC_ENABLED=false" \
   -p "127.0.0.1:${HOST_PORT}:${HOST_PORT}" "$IMAGE" > /dev/null
 
 fail() {
@@ -159,7 +165,7 @@ env_files=$(docker exec "$CONTAINER" find /app -name '.env*' 2> /dev/null || tru
 
 # Só os NOMES das variáveis da imagem são inspecionados; os valores nunca saem do docker.
 image_env_names=$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE" | sed 's/=.*//')
-if printf '%s\n' "$image_env_names" | grep -qiE '^(DATABASE_URL|SENTRY_DSN|.*HOOK.*)$'; then
+if printf '%s\n' "$image_env_names" | grep -qiE '^(DATABASE_URL|SENTRY_DSN|DISCORD_BOT_TOKEN|.*HOOK.*)$'; then
   fail secret_in_image_env
 fi
 

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.js';
 
 // Contrato único do /status (SDD): a API valida query e saída com estes schemas
 // e o web faz o parse da resposta.

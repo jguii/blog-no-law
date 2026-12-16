@@ -23,8 +23,8 @@ describe('securityHeaders: cabeçalhos globais da Fase 1', () => {
 });
 
 describe('securityHeaders: fora dos buscadores (D-22)', () => {
-  it('NOINDEX_ROUTES são /kit e /status', () => {
-    expect([...NOINDEX_ROUTES].join(',') === '/kit,/status').toBe(true);
+  it('NOINDEX_ROUTES são /kit, /status, /entrar/:path* e /admin/:path*', () => {
+    expect([...NOINDEX_ROUTES].join(',')).toBe('/kit,/status,/entrar/:path*,/admin/:path*');
   });
 
   for (const route of ['/kit', '/status']) {
@@ -59,7 +59,7 @@ describe('buildCsp: diretivas de produção', () => {
     ['default-src', "'self'"],
     ['script-src', "'self' 'unsafe-inline'"],
     ['style-src', "'self' 'unsafe-inline'"],
-    ['img-src', "'self' data: blob:"],
+    ['img-src', "'self' data: blob: https://cdn.discordapp.com"],
     ['font-src', "'self'"],
     ['connect-src', "'self'"],
     ['object-src', "'none'"],
@@ -142,5 +142,17 @@ describe('securityHeaders: CSP em toda resposta', () => {
 
   it('a CSP não vai nas rotas noindex (o objeto global já cobre todas)', () => {
     expect('Content-Security-Policy' in headersOf('/kit')).toBe(false);
+  });
+});
+
+describe('securityHeaders: noindex de conta e painel (D-13)', () => {
+  for (const rota of ['/kit', '/status', '/entrar/:path*', '/admin/:path*']) {
+    it(`${rota} sai com X-Robots-Tag: noindex, nofollow`, () => {
+      expect(headersOf(rota)['X-Robots-Tag']).toBe('noindex, nofollow');
+    });
+  }
+
+  it('páginas públicas não ganham a regra', () => {
+    expect(securityHeaders().filter((regra) => regra.source === '/sobre')).toEqual([]);
   });
 });

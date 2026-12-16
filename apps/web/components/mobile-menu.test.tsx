@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { CloseIcon, MenuIcon } from './icons';
-import { MobileMenu, escapeClosesMenu } from './mobile-menu';
+import { ContaNoPainel, MobileMenu, escapeClosesMenu } from './mobile-menu';
 
 // O App Router não existe no teste: o caminho atual é fixo.
 vi.mock('next/navigation', () => ({
@@ -84,5 +84,51 @@ describe('escapeClosesMenu', () => {
   it('ignora outras teclas e a ausência de contêiner', () => {
     expect(escapeClosesMenu('Enter', root, dentro)).toBe(false);
     expect(escapeClosesMenu('Escape', null, dentro)).toBe(false);
+  });
+});
+
+// D-22: abaixo de 768px a conta mora no painel ☰, depois da navegação.
+describe('ContaNoPainel (D-22)', () => {
+  it('não entra no HTML do painel fechado: o desktop não ganha um segundo menu de conta', () => {
+    const html = renderToStaticMarkup(<MobileMenu />);
+    expect(html.includes('Sua conta')).toBe(false);
+    expect(html.includes('menu-conta-painel')).toBe(false);
+  });
+
+  const ME = {
+    perfil: {
+      handle: 'maria',
+      nome: 'Maria',
+      avatarUrl: 'https://cdn.discordapp.com/avatars/1/a.png',
+    },
+    papel: 'none' as const,
+    membro: true,
+    podePublicar: true,
+    temPerfilPublico: true,
+  };
+
+  it('é a seção "Sua conta" e reserva 52px sem salto enquanto não se sabe', () => {
+    const html = renderToStaticMarkup(<ContaNoPainel sessao={null} />);
+    expect(html.includes('<section aria-label="Sua conta"')).toBe(true);
+    expect(html.includes('data-testid="menu-conta-painel"')).toBe(true);
+    expect(html.includes('aria-hidden="true"')).toBe(true);
+    expect(html.includes('h-13')).toBe(true);
+  });
+
+  it('visitante vê "Entrar com Discord" de largura total', () => {
+    const html = renderToStaticMarkup(<ContaNoPainel sessao={{ estado: 'deslogado' }} />);
+    expect(html.includes('Entrar com Discord')).toBe(true);
+    expect(html.includes('w-full')).toBe(true);
+  });
+
+  it('quem entrou vê a identidade e os itens da conta', () => {
+    const html = renderToStaticMarkup(
+      <ContaNoPainel sessao={{ estado: 'logado', confirmada: true, me: ME }} />,
+    );
+    expect(html.includes('Maria')).toBe(true);
+    expect(html.includes('Membro do clã')).toBe(true);
+    expect(html.includes('Meu perfil')).toBe(true);
+    expect(html.includes('Sair')).toBe(true);
+    expect(html.includes('Entrar com Discord')).toBe(false);
   });
 });

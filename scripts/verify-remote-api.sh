@@ -10,8 +10,12 @@
 #   VERIFY_TIMEOUT_S  tempo máximo esperando /status mostrar o SHA (default 300, cobre o cold start da Render)
 #   VERIFY_POLL_S     intervalo entre consultas (default 10)
 #
-# Saídas: REMOTE_API_OK {base_url}, ou REMOTE_API_FAIL {commit|db|ready|csp|nosniff|debug_route} com saída 1.
-# Só lê respostas públicas; não recebe nem imprime segredo. Sem tracing do shell.
+# Saídas: REMOTE_API_OK {base_url}, ou REMOTE_API_FAIL {commit|db|ready|csp|nosniff|debug_route|auth_me|
+# auth_admin|membros_404} com saída 1.
+#   auth_me, auth_admin  GET /me e GET /admin/pessoas SEM token respondem 401 (AUTH-01, SEC-01)
+#   membros_404          GET /membros/{inexistente} responde 404 com `nao_encontrado` no corpo (D-19)
+# Só lê respostas públicas, sem credencial; guarda o corpo em arquivo temporário e nunca o imprime; não recebe
+# nem imprime segredo. Sem tracing do shell.
 set -euo pipefail
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
@@ -89,5 +93,16 @@ if [ "$EXPECT_DEBUG" = "1" ]; then
 else
   [ "$debug_code" = "404" ] || fail debug_route
 fi
+
+# Acesso (Fase 3): sem token, as rotas autenticadas respondem 401 (SEC-01). Só o código é conferido.
+me_code=$(curl -sS --max-time "$CURL_MAX_TIME" -o /dev/null -w '%{http_code}' "${BASE}/me" 2> /dev/null || true)
+[ "$me_code" = "401" ] || fail auth_me
+admin_code=$(curl -sS --max-time "$CURL_MAX_TIME" -o /dev/null -w '%{http_code}' "${BASE}/admin/pessoas" 2> /dev/null || true)
+[ "$admin_code" = "401" ] || fail auth_admin
+
+# Perfil que não existe: 404 com o código `nao_encontrado` (D-19). O corpo vai para arquivo e só é pesquisado.
+membros_code=$(curl -sS --max-time "$CURL_MAX_TIME" -o "$BODY" -w '%{http_code}' "${BASE}/membros/nao_existe_verificacao" 2> /dev/null || true)
+[ "$membros_code" = "404" ] || fail membros_404
+grep -qF 'nao_encontrado' "$BODY" || fail membros_404
 
 echo "REMOTE_API_OK ${BASE}"

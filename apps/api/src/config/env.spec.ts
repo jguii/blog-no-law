@@ -118,10 +118,137 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL/);
   });
 
+  describe('variáveis do login com Discord (D-01, D-09)', () => {
+    const ID_A = '111111111111111111';
+    const ID_B = '222222222222222222';
+
+    it('separa DISCORD_MEMBER_ROLE_IDS por vírgula e apara o espaço de cada ID', () => {
+      const env = loadEnv({ DISCORD_MEMBER_ROLE_IDS: ` ${ID_A} , ${ID_B} ` });
+
+      expect(env.DISCORD_MEMBER_ROLE_IDS).toEqual([ID_A, ID_B]);
+    });
+
+    it('separa BOOTSTRAP_ADMIN_DISCORD_IDS por vírgula e apara o espaço de cada ID', () => {
+      const env = loadEnv({ BOOTSTRAP_ADMIN_DISCORD_IDS: ` ${ID_A} ,${ID_B}` });
+
+      expect(env.BOOTSTRAP_ADMIN_DISCORD_IDS).toEqual([ID_A, ID_B]);
+    });
+
+    it('trata as listas vazias ou ausentes como lista vazia', () => {
+      expect(loadEnv({}).DISCORD_MEMBER_ROLE_IDS).toEqual([]);
+      expect(loadEnv({ DISCORD_MEMBER_ROLE_IDS: '' }).DISCORD_MEMBER_ROLE_IDS).toEqual([]);
+      expect(loadEnv({}).BOOTSTRAP_ADMIN_DISCORD_IDS).toEqual([]);
+      expect(loadEnv({ BOOTSTRAP_ADMIN_DISCORD_IDS: '' }).BOOTSTRAP_ADMIN_DISCORD_IDS).toEqual([]);
+    });
+
+    it('rejeita item que não seja snowflake, citando a chave e nunca o valor', () => {
+      const letras = errorOf({ DISCORD_MEMBER_ROLE_IDS: 'abc' });
+      const curto = errorOf({ BOOTSTRAP_ADMIN_DISCORD_IDS: '123' });
+
+      expect(letras?.message).toContain('DISCORD_MEMBER_ROLE_IDS');
+      expect(letras?.message).not.toContain('abc');
+      expect(curto?.message).toContain('BOOTSTRAP_ADMIN_DISCORD_IDS');
+      expect(curto?.message).not.toContain('123');
+    });
+
+    it('usa https://discord.com/api como DISCORD_API_BASE quando ausente ou vazia', () => {
+      expect(loadEnv({}).DISCORD_API_BASE).toBe('https://discord.com/api');
+      expect(loadEnv({ DISCORD_API_BASE: '' }).DISCORD_API_BASE).toBe('https://discord.com/api');
+    });
+
+    it('liga DISCORD_SYNC_ENABLED por padrão e entende false de verdade', () => {
+      expect(loadEnv({}).DISCORD_SYNC_ENABLED).toBe(true);
+      expect(loadEnv({ DISCORD_SYNC_ENABLED: '' }).DISCORD_SYNC_ENABLED).toBe(true);
+      expect(loadEnv({ DISCORD_SYNC_ENABLED: 'false' }).DISCORD_SYNC_ENABLED).toBe(false);
+    });
+
+    it('deixa SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, DISCORD_BOT_TOKEN e DISCORD_GUILD_ID ausentes por padrão', () => {
+      const env = loadEnv({});
+
+      expect(env.SUPABASE_URL).toBeUndefined();
+      expect(env.SUPABASE_PUBLISHABLE_KEY).toBeUndefined();
+      expect(env.DISCORD_BOT_TOKEN).toBeUndefined();
+      expect(env.DISCORD_GUILD_ID).toBeUndefined();
+    });
+
+    it('rejeita SUPABASE_URL com barra final e DISCORD_GUILD_ID fora do formato snowflake', () => {
+      expect(() => loadEnv({ SUPABASE_URL: 'https://ref.supabase.co/' })).toThrow(/SUPABASE_URL/);
+      expect(() => loadEnv({ DISCORD_GUILD_ID: 'guilda' })).toThrow(/DISCORD_GUILD_ID/);
+    });
+  });
+
+  describe('produção exige a configuração de auth e do bot (D-01, D-09, T-03-56)', () => {
+    const PROD_COMPLETA: Record<string, string> = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgresql://app_api.ref:pw-secreta@pooler.example.com:5432/postgres',
+      SUPABASE_URL: 'https://ref.supabase.co',
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_valor-secreto',
+      DISCORD_BOT_TOKEN: 'bot-token-secreto',
+      DISCORD_GUILD_ID: '111111111111111111',
+      DISCORD_MEMBER_ROLE_IDS: '222222222222222222',
+    };
+
+    function semChave(chave: string): Record<string, string> {
+      const { [chave]: _removida, ...resto } = PROD_COMPLETA;
+      return resto;
+    }
+
+    it('aceita produção com tudo configurado e sem BOOTSTRAP_ADMIN_DISCORD_IDS', () => {
+      const env = loadEnv(PROD_COMPLETA);
+
+      expect(env.SUPABASE_URL).toBe('https://ref.supabase.co');
+      expect(env.BOOTSTRAP_ADMIN_DISCORD_IDS).toEqual([]);
+    });
+
+    it.each([
+      'SUPABASE_URL',
+      'SUPABASE_PUBLISHABLE_KEY',
+      'DISCORD_BOT_TOKEN',
+      'DISCORD_GUILD_ID',
+      'DISCORD_MEMBER_ROLE_IDS',
+    ])('derruba o boot sem %s, citando a chave e nunca um valor', (chave) => {
+      const error = errorOf(semChave(chave));
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error?.message).toContain(chave);
+      expect(error?.message).toContain('obrigatória quando NODE_ENV=production');
+      for (const [nome, valor] of Object.entries(PROD_COMPLETA)) {
+        if (nome !== 'NODE_ENV') {
+          expect(error?.message).not.toContain(valor);
+        }
+      }
+    });
+
+    it('trata DISCORD_MEMBER_ROLE_IDS vazio como ausente em produção', () => {
+      const error = errorOf({ ...PROD_COMPLETA, DISCORD_MEMBER_ROLE_IDS: '' });
+
+      expect(error?.message).toContain('DISCORD_MEMBER_ROLE_IDS');
+    });
+
+    it('rejeita SUPABASE_URL http: em produção sem ecoar o valor', () => {
+      const error = errorOf({ ...PROD_COMPLETA, SUPABASE_URL: 'http://ref.supabase.co' });
+
+      expect(error?.message).toContain('SUPABASE_URL');
+      expect(error?.message).not.toContain('ref.supabase.co');
+    });
+
+    it('fora de produção continua permitindo faltar tudo isso (testes e smoke degradado)', () => {
+      expect(() => loadEnv({ NODE_ENV: 'test' })).not.toThrow();
+      expect(() =>
+        loadEnv({ NODE_ENV: 'test', SUPABASE_URL: 'http://127.0.0.1:54321' }),
+      ).not.toThrow();
+    });
+  });
+
   it('aceita produção com DATABASE_URL postgres', () => {
     const env = loadEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://app_api.ref:pw@pooler.example.com:5432/postgres',
+      SUPABASE_URL: 'https://ref.supabase.co',
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x',
+      DISCORD_BOT_TOKEN: 'bot-token',
+      DISCORD_GUILD_ID: '111111111111111111',
+      DISCORD_MEMBER_ROLE_IDS: '222222222222222222',
     });
 
     expect(env.NODE_ENV).toBe('production');

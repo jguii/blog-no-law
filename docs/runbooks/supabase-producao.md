@@ -93,6 +93,16 @@ O script gera 32 bytes aleatórios (base64url), aplica com `ALTER ROLE app_api W
 
 Mudar pelo painel: Project Settings -> Database -> Reset database password. Depois atualize `MIGRATE_DATABASE_URL` no env file local (URL-encode a senha) e no GitHub Environment `production` (01-12). Reexecute `verify-db-security.mjs`.
 
+## Auth com Discord
+
+Configuração do Supabase Auth de produção (Fase 3, D-23, D-27). Feita no painel pelo autor; a prova automática é `node scripts/verify-supabase-auth.mjs` (termina em `SUPABASE_AUTH_OK`).
+
+- **Provedor Discord:** ligado, com o Client ID e o Client Secret da aplicação "Blog No Law" (o secret só vive no painel). "Allow users without an email" ligado. No Discord Developer Portal, OAuth2 -> Redirects: `https://<ref-do-projeto>.supabase.co/auth/v1/callback`.
+- **Email:** provedor desligado; **Anonymous sign-ins** desligado. Não mexa em "Allow new users to sign up": o Discord precisa criar a conta no primeiro login.
+- **URL Configuration:** Site URL `https://blog-no-law.vercel.app`; Redirect URLs com **uma** entrada exata, `https://blog-no-law.vercel.app/auth/callback` (sem curinga).
+- **Chaves de assinatura:** a chave em uso é ES256 (assimétrica), verificada pelo JWKS em `/auth/v1/.well-known/jwks.json`. Não rotacione sem planejar (o edge guarda o JWKS por cerca de 10 minutos).
+- **O que o script lê:** `/auth/v1/settings` e o JWKS, só com a chave publishable (`apikey`). Redirect URLs e "sem e-mail" não aparecem por API; o login real do plano 03-16 prova de ponta a ponta.
+
 ## Pausa do plano Free
 
 O Supabase pausa projetos Free após 7 dias sem atividade. O `/health/ready` lê `heartbeat` a cada chamada, e o monitor de uptime externo (01-13) gera esse tráfego; sem ele, o projeto pausa e a API cai. Para despausar: painel -> Restore project (os dados são mantidos).

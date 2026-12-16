@@ -20,6 +20,8 @@ export const buttonVariants = cva(
           'hover:-translate-y-0.5 hover:shadow-botao motion-reduce:hover:transform-none',
         ],
         secondary: 'border-2 border-foreground bg-transparent text-foreground hover:bg-accent',
+        // Só nas confirmações que tiram algo de alguém (UI-SPEC "Variante destructive").
+        destructive: 'border-2 border-destructive bg-transparent text-destructive hover:bg-accent',
       },
       size: {
         default: 'h-13 px-6',

@@ -60,7 +60,15 @@ describe('SiteHeader: navegação principal (D-08)', () => {
 
   it('não mostra itens que ainda não existem nem "em breve"', () => {
     const html = renderHeader('/');
-    expect(/Explorar|Perfil|Entrar|em breve/.test(html)).toBe(false);
+    expect(/Explorar|Perfil|em breve/.test(html)).toBe(false);
+  });
+
+  it('reserva o espaço da conta (44x44, sem salto de layout) entre a navegação e o tema', () => {
+    const html = renderHeader('/');
+    const reservado = html.indexOf('data-testid="conta-reservada"');
+    expect(reservado).toBeGreaterThan(html.indexOf('aria-label="Principal"'));
+    expect(reservado).toBeLessThan(html.indexOf('aria-label="Mudar para tema claro"'));
+    expect(html.includes('hidden md:flex')).toBe(true);
   });
 
   it('esconde as pílulas abaixo de 768px e deixa o rótulo inteiro numa linha só', () => {

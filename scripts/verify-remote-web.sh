@@ -11,9 +11,19 @@
 #                     leva alguns minutos para promover o deploy)
 #   VERIFY_POLL_S     intervalo entre consultas (default 10)
 #
-# Saídas: REMOTE_WEB_OK {base_url}, ou REMOTE_WEB_FAIL {shell|csp|xframe|nosniff|referrer|og_image|icon|noindex:/rota|page:/rota}
-# com saída 1. Uso errado sai com 2. Só lê respostas públicas; imprime apenas rota e item, nunca corpo de
-# resposta; não recebe nem imprime segredo. Sem tracing do shell.
+#   VERIFY_AUTH_ORIGIN  origem esperada do `authorize` do Supabase em /entrar/iniciar (por exemplo
+#                     http://127.0.0.1:54321 num `next start` local). Sem ela, vale qualquer https://*.supabase.co
+#
+# Saídas: REMOTE_WEB_OK {base_url}, ou REMOTE_WEB_FAIL {shell|csp|csp_avatar|xframe|nosniff|referrer|og_image|
+# icon|noindex:/rota|page:/rota|admin_404|api_sessao|entrar_iniciar} com saída 1. Uso errado sai com 2.
+# Itens da Fase 3 (login e controle de acesso):
+#   csp_avatar       o `img-src` da CSP inclui https://cdn.discordapp.com, para o avatar do Discord (D-21)
+#   noindex:/entrar  /entrar tem X-Robots-Tag noindex, como /kit e /status (D-13)
+#   admin_404        /admin/papeis responde 404 para visitante (D-13)
+#   api_sessao       GET /api/sessao deslogado devolve `"estado":"deslogado"` com Cache-Control no-store (D-25, D-30)
+#   entrar_iniciar   /entrar/iniciar redireciona para {origem}/auth/v1/authorize com provider=discord (AUTH-01, D-01)
+# Só lê respostas públicas; imprime apenas rota e item, nunca corpo de resposta, `Location` nem cookie (o do
+# PKCE inclusive); não recebe nem imprime segredo. Sem tracing do shell.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -26,6 +36,8 @@ SLOGAN='Uma nova face, uma nova história.'
 TIMEOUT_S=${VERIFY_TIMEOUT_S:-300}
 POLL_S=${VERIFY_POLL_S:-10}
 CURL_MAX_TIME=20
+AUTH_ORIGIN=${VERIFY_AUTH_ORIGIN:-}
+AUTH_ORIGIN=${AUTH_ORIGIN%/}
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -85,6 +97,8 @@ if grep -iE "^content-security-policy:.*unsafe-eval" "$HEADERS" > /dev/null; the
 grep -iE '^x-frame-options:[[:space:]]*deny' "$HEADERS" > /dev/null || fail xframe
 grep -iE '^x-content-type-options:[[:space:]]*nosniff' "$HEADERS" > /dev/null || fail nosniff
 grep -iE '^referrer-policy:' "$HEADERS" > /dev/null || fail referrer
+# O avatar do Discord (D-21): o host precisa estar na diretiva `img-src`, não em qualquer outra.
+grep -iE "^content-security-policy:.*img-src[^;]*https://cdn\.discordapp\.com" "$HEADERS" > /dev/null || fail csp_avatar
 
 # 3. A imagem de preview: `og:image` absoluto (o Discord e o WhatsApp exigem URL absoluta), cujo caminho,
 # buscado no próprio host verificado, responde image/jpeg.
@@ -108,8 +122,8 @@ esac
 [ "$(fetch /apple-icon.png)" = "200" ] || fail icon
 [ "$(content_type)" = "image/png" ] || fail icon
 
-# 5. /kit e /status ficam públicos, mas fora dos buscadores (D-22).
-for route in /kit /status; do
+# 5. /kit, /status e /entrar ficam públicos, mas fora dos buscadores (D-22, D-13).
+for route in /kit /status /entrar; do
   [ "$(fetch "$route")" = "200" ] || fail "page:${route}"
   grep -iE '^x-robots-tag:.*noindex' "$HEADERS" > /dev/null || fail "noindex:${route}"
 done
@@ -119,5 +133,30 @@ for route in /sobre /regras /privacidade; do
   [ "$(fetch "$route")" = "200" ] || fail "page:${route}"
   grep -qi '<h1' "$BODY" || fail "page:${route}"
 done
+
+# 7. O painel de papéis não existe para quem não entrou (D-13): 404, não redirecionamento nem 403.
+[ "$(fetch /admin/papeis)" = "404" ] || fail admin_404
+
+# 8. O estado da sessão deslogada (D-25, D-30): JSON com `deslogado` e sem cache, o corpo só é pesquisado.
+[ "$(fetch /api/sessao)" = "200" ] || fail api_sessao
+grep -qE '"estado"[[:space:]]*:[[:space:]]*"deslogado"' "$BODY" || fail api_sessao
+grep -iE '^cache-control:.*no-store' "$HEADERS" > /dev/null || fail api_sessao
+
+# 9. O início do login (AUTH-01, D-01): redirecionamento (sem seguir) para o `authorize` do Supabase com
+# provider=discord. O cookie do PKCE vem nos cabeçalhos guardados e nunca é impresso.
+case "$(fetch /entrar/iniciar)" in
+  301 | 302 | 303 | 307 | 308) ;;
+  *) fail entrar_iniciar ;;
+esac
+location=$(grep -i '^location:' "$HEADERS" | tail -n 1 | tr -d '\r' | sed -E 's/^[^:]*:[[:space:]]*//' || true)
+if [ -n "$AUTH_ORIGIN" ]; then
+  case "$location" in
+    "${AUTH_ORIGIN}/auth/v1/authorize?"*) ;;
+    *) fail entrar_iniciar ;;
+  esac
+else
+  printf '%s' "$location" | grep -qE '^https://[A-Za-z0-9-]+\.supabase\.co/auth/v1/authorize\?' || fail entrar_iniciar
+fi
+printf '%s' "$location" | grep -qE '[?&]provider=discord(&|$)' || fail entrar_iniciar
 
 echo "REMOTE_WEB_OK ${BASE}"

@@ -104,7 +104,7 @@ Blog No Law é o blog do clã No Law, nascido no GTA San Andreas Multiplayer (SA
 - Set an explicit `pg` pool size small (for example max 5-10) and a connect timeout, since the adapter inherits `pg` defaults (no connect timeout by default).
 - `pg` rejects invalid TLS certs (Prisma 7 behaviour change). Configure the Supabase CA via `NODE_EXTRA_CA_CERTS` rather than `rejectUnauthorized: false`.
 - **RLS defence in depth, done honestly:** the `postgres` role (what Prisma would use by default) has `BYPASSRLS`, so RLS would never apply to the API's own queries. Create a dedicated login role for the API (`app_api`, not owner, not `BYPASSRLS`) with explicit grants, keep the `postgres` credentials for migrations only, and write RLS policies that grant `app_api` what it needs. Separately, enable RLS on every `public` table and revoke default grants from `anon`/`authenticated`, so the publishable key cannot read or write anything through PostgREST. Supabase warns that on existing projects `anon`/`authenticated` start with default grants, so the revoke is required, not optional. Write all of this as raw SQL inside Prisma migrations. Prisma has no RLS DSL.
-- Prisma Migrate is the **only** migration system for `public`. Use the Supabase CLI (3.1.0) just for the local dev stack (Postgres + Auth + Storage + Studio), not for schema migrations, to avoid two competing systems.
+- Prisma Migrate is the **only** migration system for `public`. Local and E2E Auth runs in the GoTrue container (`supabase/gotrue:v2.199.0`, digest pinned) with a fake Discord and a `/auth/v1` prefix proxy, on top of the test `supabase/postgres` (Phase 3 D-29: the Supabase CLI is not used).
 - The dedicated-role approach rests on Postgres behaviour plus a vendor blog, with no official "Prisma + Supabase" guide found. Verify with an RLS test in CI (see Testing).
 
 ### Discord integration
@@ -196,7 +196,7 @@ Blog No Law é o blog do clã No Law, nascido no GTA San Andreas Multiplayer (SA
 
 | Tool | Version | Purpose | Notes |
 |---|---|---|---|
-| Supabase CLI (`supabase` devDependency) | 3.1.0 | Local Postgres + Auth + Storage + Studio | Configure `[auth.external.discord]` in `config.toml` for local OAuth. Do not use it for schema migrations. |
+| GoTrue container (`supabase/gotrue`) | v2.199.0 | Local and E2E Auth (Discord OAuth via a fake Discord) | Phase 3 D-29: replaces the Supabase CLI. Script: `apps/web/e2e/support/gotrue.sh`. Do not use it for schema migrations. |
 | Husky + lint-staged | 9.1.7 + 17.6.0 | Pre-commit | Optional. Keep hooks fast (staged files only). CI is the real gate. |
 | Dependabot (or Renovate) | n/a | Dependency updates | Group Prisma packages and Nest packages so they move together. |
 | `knip` | 6.45.1 | Dead-code and unused-dependency detection | Optional, useful in a monorepo. |

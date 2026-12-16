@@ -2,16 +2,34 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Writable } from 'node:stream';
 import { Module, type DynamicModule, type Provider } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { SentryGlobalFilter, SentryModule } from '@sentry/nestjs/setup';
 import { TerminusModule } from '@nestjs/terminus';
+import { ThrottlerModule } from '@nestjs/throttler';
+import type { JWTVerifyGetKey } from 'jose';
 import { LoggerModule } from 'nestjs-pino';
+import { AuthGuard } from './auth/auth.guard.js';
+import { JWT_KEY_RESOLVER, remoteResolver } from './auth/jwt-verifier.js';
+import { RolesGuard } from './auth/roles.guard.js';
+import { SubThrottlerGuard } from './auth/sub-throttler.guard.js';
 import { APP_ENV, type AppEnv } from './config/env.js';
 import { DebugController } from './debug/debug.controller.js';
+import { DISCORD_CLIENT, DiscordRestClient } from './discord/discord.client.js';
+import { DiscordSyncScheduler } from './discord/discord-sync.scheduler.js';
+import { DiscordSyncService } from './discord/discord-sync.service.js';
 import { DatabaseHealthIndicator } from './health/database.indicator.js';
 import { HealthController } from './health/health.controller.js';
+import { AdminDiscordController } from './identidade/admin-discord.controller.js';
+import { AdminPessoasController } from './identidade/admin-pessoas.controller.js';
+import { MeController } from './identidade/me.controller.js';
+import { MembrosController } from './identidade/membros.controller.js';
+import { MembrosService } from './identidade/membros.service.js';
+import { PapeisService } from './identidade/papeis.service.js';
+import { SessaoService } from './identidade/sessao.service.js';
 import { PrismaDatabaseProbe } from './prisma/prisma-database.probe.js';
 import { PrismaService } from './prisma/prisma.service.js';
+import { SUPABASE_AUTH_CLIENT, SupabaseAuthHttpClient } from './supabase/supabase-auth.client.js';
 import { StatusController } from './status/status.controller.js';
 import {
   DATABASE_PROBE,
@@ -22,6 +40,8 @@ import {
 export type AppModuleOptions = {
   // Só para testes: para onde o pino escreve (o padrão é o stdout).
   logDestination?: Writable;
+  // Só para testes: troca o JWKS remoto do Supabase por um JWKS local (chave gerada no teste).
+  keyResolver?: JWTVerifyGetKey;
 };
 
 // Aceita só ids curtos e sem espaço: o valor vai para o log e para um header de resposta.
@@ -37,6 +57,10 @@ const REDACT_PATHS = [
   '*.password',
   '*.secret',
   '*.connectionString',
+  // Tokens da sessão do Supabase: o código nunca loga esses objetos, a redação é defesa extra.
+  '*.access_token',
+  '*.refresh_token',
+  '*.provider_token',
 ];
 
 function resolveRequestId(req: IncomingMessage, res: ServerResponse): string {
@@ -72,7 +96,13 @@ export class AppModule {
       module: AppModule,
       imports: [
         SentryModule.forRoot(),
+        // A rotina diária só existe com DISCORD_SYNC_ENABLED (D-02); testes e E2E ficam sem ela.
+        ...(env.DISCORD_SYNC_ENABLED && env.DATABASE_URL !== undefined
+          ? [ScheduleModule.forRoot()]
+          : []),
         TerminusModule,
+        // Armazenamento em memória: a API roda em um container só (CLAUDE.md).
+        ThrottlerModule.forRoot({ throttlers: [{ name: 'padrao', ttl: 60_000, limit: 120 }] }),
         LoggerModule.forRoot({
           pinoHttp:
             options.logDestination === undefined
@@ -80,11 +110,41 @@ export class AppModule {
               : [pinoOptions, options.logDestination],
         }),
       ],
-      controllers: [StatusController, HealthController, DebugController],
+      controllers: [
+        StatusController,
+        HealthController,
+        DebugController,
+        MeController,
+        MembrosController,
+        AdminPessoasController,
+        AdminDiscordController,
+      ],
       providers: [
         { provide: APP_ENV, useValue: env },
+        {
+          provide: JWT_KEY_RESOLVER,
+          useValue:
+            options.keyResolver ??
+            (env.SUPABASE_URL === undefined ? null : remoteResolver(env.SUPABASE_URL)),
+        },
+        // Primeiro guard global: tudo que não é @Public() exige JWT (SEC-01). Os próximos
+        // guards (papéis, throttle por sub) entram depois deste.
+        { provide: APP_GUARD, useClass: AuthGuard },
+        // Limite por `sub` (anônimo por IP), depois do AuthGuard para já enxergar `request.auth`.
+        { provide: APP_GUARD, useClass: SubThrottlerGuard },
+        // Papel lido do banco por requisição (SEC-01).
+        { provide: APP_GUARD, useClass: RolesGuard },
         { provide: APP_FILTER, useClass: SentryGlobalFilter },
         StatusService,
+        SessaoService,
+        MembrosService,
+        PapeisService,
+        DiscordSyncService,
+        ...(env.DISCORD_SYNC_ENABLED && env.DATABASE_URL !== undefined
+          ? [DiscordSyncScheduler]
+          : []),
+        { provide: SUPABASE_AUTH_CLIENT, useClass: SupabaseAuthHttpClient },
+        { provide: DISCORD_CLIENT, useClass: DiscordRestClient },
         DatabaseHealthIndicator,
         ...databaseProviders,
       ],

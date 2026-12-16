@@ -1,8 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { BotaoEntrar } from '@/components/conta/botao-entrar';
+import { ContaItens, useSessao } from '@/components/conta/menu-conta';
 import { CloseIcon, MenuIcon } from '@/components/icons';
+import { escapeClosesMenu } from '@/components/menu-teclado';
 import { NavLinks } from '@/components/nav-links';
+import type { SessaoWeb } from '@/lib/sessao';
 
 type MobileMenuProps = {
   // Id do painel, ligado ao botão por `aria-controls`. Só uma instância por página deve usar o
@@ -14,10 +18,36 @@ type MobileMenuProps = {
 // que sobra da janela, para um celular deitado não cortar o último item.
 const PANEL_MAX_HEIGHT = 'max-h-[calc(100dvh-4.375rem)]';
 
-// Esc só vale quando o foco está dentro do contêiner do menu (faixa): com o foco em outro ponto
-// da página, ele não fecha o painel nem leva o foco de volta ao ☰ (IN-02).
-export function escapeClosesMenu(key: string, root: Element | null, active: Node | null): boolean {
-  return key === 'Escape' && root !== null && active !== null && root.contains(active);
+export { escapeClosesMenu };
+
+// Seção "Sua conta" do painel (D-22): abaixo de 768px toda a conta mora aqui. Desconhecido: bloco de 52px
+// vazio (sem salto); deslogado: "Entrar com Discord" de largura total; logado: a identidade e os mesmos
+// itens do menu da conta. Só entra no DOM com o painel aberto, para o desktop não ter dois menus de conta.
+export function ContaNoPainel({
+  sessao,
+  onNavigate,
+}: {
+  sessao: SessaoWeb | null;
+  onNavigate?: () => void;
+}) {
+  return (
+    <>
+      <hr className="my-2 border-t border-border" />
+      <section aria-label="Sua conta" data-testid="menu-conta-painel">
+        {sessao === null ? (
+          <div aria-hidden="true" className="h-13" />
+        ) : sessao.estado === 'deslogado' ? (
+          <BotaoEntrar variante="painel" />
+        ) : (
+          <ContaItens sessao={sessao} onNavigate={onNavigate} />
+        )}
+      </section>
+    </>
+  );
+}
+
+function ContaDoPainel({ onNavigate }: { onNavigate: () => void }) {
+  return <ContaNoPainel sessao={useSessao()} onNavigate={onNavigate} />;
 }
 
 // Menu sanduíche do celular (D-10, D-23): um disclosure, não um diálogo. O botão ☰ (44x44) abre um
@@ -77,6 +107,7 @@ export function MobileMenu({ panelId = 'menu-principal' }: MobileMenuProps) {
         <nav aria-label="Principal">
           <NavLinks variant="panel" onNavigate={() => setOpen(false)} />
         </nav>
+        {open ? <ContaDoPainel onNavigate={() => setOpen(false)} /> : null}
       </div>
     </div>
   );
